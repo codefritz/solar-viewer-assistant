@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"solar-viewer.de/modules/domain"
+	"time"
 )
 
 var db *sql.DB
@@ -18,6 +19,50 @@ func UpdateHistory(dayReports []domain.DayReport, weather domain.Weather) {
 	}
 
 	updateWeather(weather)
+}
+
+// BackfillWeather stores historical weather rows. Existing dates are left untouched.
+func BackfillWeather(weathers []domain.Weather) {
+	connect()
+	for _, w := range weathers {
+		log.Printf("Backfill weather data for date: %s ...", w.ReportDate.Format("2006-01-02"))
+		_, err := db.Exec("INSERT IGNORE INTO `weather_history` (`reporting_date`, `cloudiness`, `day_minutes`) VALUES (?, ?, ?);",
+			w.ReportDate, w.Cloudiness, w.DayTimeMinutes)
+		if err != nil {
+			log.Fatal(err)
+		}
+	}
+}
+
+// MissingWeatherDates returns the dates in [from, to] that have no row in weather_history.
+func MissingWeatherDates(from, to time.Time) []time.Time {
+	connect()
+	rows, err := db.Query("SELECT reporting_date FROM weather_history WHERE reporting_date BETWEEN ? AND ?",
+		from.Format("2006-01-02"), to.Format("2006-01-02"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer rows.Close()
+
+	existing := map[string]bool{}
+	for rows.Next() {
+		var d []byte
+		if err := rows.Scan(&d); err != nil {
+			log.Fatal(err)
+		}
+		existing[string(d)[:10]] = true
+	}
+	if err := rows.Err(); err != nil {
+		log.Fatal(err)
+	}
+
+	var missing []time.Time
+	for d := from; !d.After(to); d = d.AddDate(0, 0, 1) {
+		if !existing[d.Format("2006-01-02")] {
+			missing = append(missing, d)
+		}
+	}
+	return missing
 }
 
 func updateWeather(weather domain.Weather) {

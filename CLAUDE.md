@@ -20,6 +20,8 @@ Go (1.20) job that fetches daily energy yield of a balcony solar plant (NEP View
 
 The GitHub Action (`.github/workflows/go.yml`) runs `go run main.go` daily at 08:00 UTC and on every push to `main`, but only passes `DB_*`, `NEP_USER` and `OW_API_KEY` as secrets.
 
+- `BACKFILL_FROM` (YYYY-MM-DD), optional `BACKFILL_TO` (default yesterday) — when `BACKFILL_FROM` is set, `main.go` only backfills missing `weather_history` rows via OpenWeather One Call 3.0 `timemachine` (needs that subscription on `OW_API_KEY`; one call per missing day, noon UTC sample) and exits.
+
 ## Architecture
 
 `main.go` is a linear pipeline: `nepviewer.FetchLatestData()` → `weather.FetchWeather()` → `analytics.UpdateHistory(...)`. Module path is `solar-viewer.de`; packages live in `modules/`:
