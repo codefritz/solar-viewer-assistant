@@ -1,0 +1,30 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Overview
+
+Go (1.20) job that fetches daily energy yield of a balcony solar plant (NEP Viewer API) plus weather (OpenWeather) and stores both in a MySQL database, which is visualized in Grafana (`grafana_board.json`). There are no tests and no lint config.
+
+## Commands
+
+- Run: `go run main.go` (requires the env vars below and a reachable MySQL DB)
+- Build/vet: `go build ./...`, `go vet ./...`
+- Schema: `db_init.sql` (tables `energy_history`, `weather_history`, both keyed by `reporting_date`, in DB `defaultdb`)
+
+## Environment variables
+
+- `DB_URL`, `DB_USER`, `DB_PASS` — MySQL (`modules/analytics`)
+- `NEP_USER`, `AUTH_TOKEN`, `SIGN` — NEP Viewer request auth (`modules/nepviewer`)
+- `OW_API_KEY` — OpenWeather (`modules/weather`)
+
+The GitHub Action (`.github/workflows/go.yml`) runs `go run main.go` daily at 08:00 UTC and on every push to `main`, but only passes `DB_*`, `NEP_USER` and `OW_API_KEY` as secrets.
+
+## Architecture
+
+`main.go` is a linear pipeline: `nepviewer.FetchLatestData()` → `weather.FetchWeather()` → `analytics.UpdateHistory(...)`. Module path is `solar-viewer.de`; packages live in `modules/`:
+
+- `domain` — shared structs `DayReport` and `Weather`.
+- `nepviewer` — POSTs to the NEP echarts endpoint with a date-range payload and maps `xAxisData` (day/month strings, current year assumed) and `series[0]` to `DayReport`s. On fetch or parse errors it deliberately falls back to a single zero-energy report for yesterday instead of failing.
+- `weather` — fetches current weather into `domain.Weather`.
+- `analytics` — opens a package-level `db` handle (`connect()`, which pings and test-queries) and inserts rows. Failures use `log.Fatal`, so any DB error aborts the run.
