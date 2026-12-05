@@ -68,7 +68,8 @@ func MissingWeatherDates(from, to time.Time) []time.Time {
 func updateWeather(weather domain.Weather) {
 	log.Printf("Store weather data for date: %s ...", weather.ReportDate.String())
 
-	query := "INSERT INTO `weather_history` (`reporting_date`, `cloudiness`, `day_minutes`) VALUES (?, ?, ?);"
+	query := "INSERT INTO `weather_history` (`reporting_date`, `cloudiness`, `day_minutes`) VALUES (?, ?, ?) " +
+		"ON DUPLICATE KEY UPDATE `cloudiness` = VALUES(`cloudiness`), `day_minutes` = VALUES(`day_minutes`);"
 	insert, err := db.Prepare(query)
 	if err != nil {
 		log.Fatalf("Impossible to insert weather data: %s", err)
