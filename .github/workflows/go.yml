@@ -33,5 +33,7 @@ jobs:
         DB_PASS: ${{ secrets.DB_PASS }}
         NEP_USER: ${{ secrets.NEP_USER }}
         OW_API_KEY: ${{ secrets.OW_API_KEY }}
+        BACKFILL_FROM: ${{ vars.BACKFILL_FROM }}
+        BACKFILL_TO: ${{ vars.BACKFILL_TO }}
       working-directory: ./
       run: go run main.go
