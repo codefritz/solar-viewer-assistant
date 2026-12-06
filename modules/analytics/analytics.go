@@ -5,8 +5,10 @@ import (
 	"github.com/go-sql-driver/mysql"
 	_ "github.com/go-sql-driver/mysql"
 	"log"
+	"math"
 	"os"
 	"solar-viewer.de/modules/domain"
+	"sort"
 	"time"
 )
 
@@ -84,22 +86,143 @@ func updateWeather(weather domain.Weather) {
 	log.Println("Inserted row: ", resp)
 }
 
+type DailyForecast struct {
+	ExpectedKWh float64
+	LowKWh      float64
+	HighKWh     float64
+	SampleCount int
+}
+
+type weatherEnergySample struct {
+	Cloudiness     int
+	DayTimeMinutes int
+	EnergyKW       float64
+}
+
+const (
+	predictionCloudScale  = 15.0 // 15% cloudiness difference = 1 sigma
+	predictionDayMinScale = 45.0 // 45 min daylight difference = 1 sigma
+	predictionTopK        = 15
+)
+
+// PredictEnergy estimates daily PV yield (kWh) for the given weather using a
+// distance-weighted average of the closest historical days.
 func PredictEnergy(weather domain.Weather) float64 {
+	return ForecastDailyEnergy(weather).ExpectedKWh
+}
+
+// ForecastDailyEnergy predicts daily PV yield (kWh) along with a p25-p75 range
+// and matched sample count based on historical weather/energy pairs.
+func ForecastDailyEnergy(weather domain.Weather) DailyForecast {
 	connect()
-	var avgEnergy sql.NullFloat64
 	query := `
-		SELECT AVG(e.energy_kw)
+		SELECT w.cloudiness, w.day_minutes, e.energy_kw
 		FROM energy_history e
 		JOIN weather_history w ON e.reporting_date = w.reporting_date
-		WHERE ABS(w.cloudiness - ?) <= 30 AND ABS(w.day_minutes - ?) <= 90
+		WHERE e.energy_kw > 0
+		  AND ABS(w.cloudiness - ?) <= 40
+		  AND ABS(w.day_minutes - ?) <= 75
 	`
-	err := db.QueryRow(query, weather.Cloudiness, weather.DayTimeMinutes).Scan(&avgEnergy)
-	if err != nil || !avgEnergy.Valid {
-		hours := float64(weather.DayTimeMinutes) / 60.0
-		clearFactor := 1.0 - (float64(weather.Cloudiness) / 100.0)
-		return hours * clearFactor * 1.2
+	rows, err := db.Query(query, weather.Cloudiness, weather.DayTimeMinutes)
+	if err != nil {
+		log.Printf("ForecastDailyEnergy query error, using heuristic fallback: %s", err)
+		est := fallbackPredictEnergy(weather)
+		return DailyForecast{ExpectedKWh: est, LowKWh: est, HighKWh: est}
 	}
-	return avgEnergy.Float64
+	defer rows.Close()
+
+	var samples []weatherEnergySample
+	for rows.Next() {
+		var s weatherEnergySample
+		if err := rows.Scan(&s.Cloudiness, &s.DayTimeMinutes, &s.EnergyKW); err != nil {
+			log.Printf("ForecastDailyEnergy scan error, using heuristic fallback: %s", err)
+			est := fallbackPredictEnergy(weather)
+			return DailyForecast{ExpectedKWh: est, LowKWh: est, HighKWh: est}
+		}
+		samples = append(samples, s)
+	}
+	if err := rows.Err(); err != nil {
+		log.Printf("ForecastDailyEnergy rows error, using heuristic fallback: %s", err)
+		est := fallbackPredictEnergy(weather)
+		return DailyForecast{ExpectedKWh: est, LowKWh: est, HighKWh: est}
+	}
+
+	return forecastFromSamples(samples, weather)
+}
+
+func forecastFromSamples(samples []weatherEnergySample, target domain.Weather) DailyForecast {
+	if len(samples) == 0 {
+		est := fallbackPredictEnergy(target)
+		return DailyForecast{ExpectedKWh: est, LowKWh: est, HighKWh: est}
+	}
+
+	type weightedSample struct {
+		dist2  float64
+		weight float64
+		energy float64
+	}
+
+	scored := make([]weightedSample, 0, len(samples))
+	for _, s := range samples {
+		dc := float64(s.Cloudiness-target.Cloudiness) / predictionCloudScale
+		dd := float64(s.DayTimeMinutes-target.DayTimeMinutes) / predictionDayMinScale
+		dist2 := dc*dc + dd*dd
+		scored = append(scored, weightedSample{
+			dist2:  dist2,
+			weight: math.Exp(-0.5 * dist2),
+			energy: s.EnergyKW,
+		})
+	}
+
+	sort.Slice(scored, func(i, j int) bool {
+		return scored[i].dist2 < scored[j].dist2
+	})
+	if len(scored) > predictionTopK {
+		scored = scored[:predictionTopK]
+	}
+
+	var weightedSum, totalWeight float64
+	energies := make([]float64, 0, len(scored))
+	for _, s := range scored {
+		weightedSum += s.weight * s.energy
+		totalWeight += s.weight
+		energies = append(energies, s.energy)
+	}
+	if totalWeight == 0 {
+		est := fallbackPredictEnergy(target)
+		return DailyForecast{ExpectedKWh: est, LowKWh: est, HighKWh: est}
+	}
+
+	sort.Float64s(energies)
+	return DailyForecast{
+		ExpectedKWh: weightedSum / totalWeight,
+		LowKWh:      energies[(len(energies)-1)/4],
+		HighKWh:     energies[(3*(len(energies)-1))/4],
+		SampleCount: len(scored),
+	}
+}
+
+func predictFromSamples(samples []weatherEnergySample, target domain.Weather) float64 {
+	return forecastFromSamples(samples, target).ExpectedKWh
+}
+
+// fallbackPredictEnergy models a 40-module East/West array in Berlin (52.59°N)
+// when no historical matches exist: winter low-sun yields are small, summer
+// long-daylight yields scale steeply, and overcast days retain diffuse output.
+func fallbackPredictEnergy(weather domain.Weather) float64 {
+	const (
+		berlinWinterMin = 455.0
+		berlinSummerMin = 1015.0
+	)
+	seasonal := (float64(weather.DayTimeMinutes) - berlinWinterMin) / (berlinSummerMin - berlinWinterMin)
+	if seasonal < 0 {
+		seasonal = 0
+	} else if seasonal > 1 {
+		seasonal = 1
+	}
+	clearSkyKWh := 6.0 + 84.0*math.Pow(seasonal, 1.5)
+	cloudFactor := 1.0 - 0.75*(float64(weather.Cloudiness)/100.0)
+	return clearSkyKWh * cloudFactor
 }
 
 func updateEnergy(entry domain.DayReport) {
