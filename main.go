@@ -6,6 +6,7 @@ import (
 	"solar-viewer.de/modules/analytics"
 	"solar-viewer.de/modules/domain"
 	"solar-viewer.de/modules/nepviewer"
+	"solar-viewer.de/modules/telegram"
 	"solar-viewer.de/modules/weather"
 	"time"
 )
@@ -49,6 +50,7 @@ func main() {
 	dayReports := nepviewer.FetchLatestData()
 	weatherReport := weather.FetchWeather()
 	analytics.UpdateHistory(dayReports, weatherReport)
+	telegram.SendWeatherOutlook(weatherReport)
 
 	log.Println(weatherReport)
 	log.Println("Update is done.")
