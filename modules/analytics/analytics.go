@@ -83,6 +83,25 @@ func updateWeather(weather domain.Weather) {
 
 	log.Println("Inserted row: ", resp)
 }
+
+func PredictEnergy(weather domain.Weather) float64 {
+	connect()
+	var avgEnergy sql.NullFloat64
+	query := `
+		SELECT AVG(e.energy_kw)
+		FROM energy_history e
+		JOIN weather_history w ON e.reporting_date = w.reporting_date
+		WHERE ABS(w.cloudiness - ?) <= 30 AND ABS(w.day_minutes - ?) <= 90
+	`
+	err := db.QueryRow(query, weather.Cloudiness, weather.DayTimeMinutes).Scan(&avgEnergy)
+	if err != nil || !avgEnergy.Valid {
+		hours := float64(weather.DayTimeMinutes) / 60.0
+		clearFactor := 1.0 - (float64(weather.Cloudiness) / 100.0)
+		return hours * clearFactor * 1.2
+	}
+	return avgEnergy.Float64
+}
+
 func updateEnergy(entry domain.DayReport) {
 	log.Printf("Store analytics data for date: %s ...", entry.ReportDate.String())
 

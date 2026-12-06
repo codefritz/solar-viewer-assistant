@@ -16,7 +16,7 @@ type telegramMessage struct {
 	ParseMode string `json:"parse_mode,omitempty"`
 }
 
-func SendWeatherOutlook(weather domain.Weather) {
+func SendWeatherOutlook(weather domain.Weather, predictedEnergy float64) {
 	botToken := os.Getenv("TELEGRAM_BOT_TOKEN")
 	chatID := os.Getenv("TELEGRAM_CHAT_ID")
 
@@ -25,10 +25,11 @@ func SendWeatherOutlook(weather domain.Weather) {
 		return
 	}
 
-	text := fmt.Sprintf("☀️ *Solar Viewer Weather Outlook*\n📅 Date: %s\n☁️ Cloudiness: %d%%\n⏱️ Day Length: %d mins",
+	text := fmt.Sprintf("☀️ *Solar Viewer Weather Outlook*\n📅 Date: %s\n☁️ Cloudiness: %d%%\n⏱️ Day Length: %d mins\n⚡ *Predicted Energy:* %.2f kWh",
 		weather.ReportDate.Format("2006-01-02"),
 		weather.Cloudiness,
 		weather.DayTimeMinutes,
+		predictedEnergy,
 	)
 
 	msg := telegramMessage{
