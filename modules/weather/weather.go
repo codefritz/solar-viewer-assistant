@@ -39,7 +39,7 @@ func FetchWeather() domain.Weather {
 	log.Printf("Sunrise: %d, Sunset: %d, DayTimeMinutes: %d\n", openWeatherData.Sys.Sunrise, openWeatherData.Sys.Sunset, dayTimeMinutes)
 
 	dt := time.Unix(openWeatherData.Dt, 0).UTC()
-	log.Printf("OpenWeatherData: %s\n", openWeatherData)
+	log.Printf("OpenWeatherData: %+v\n", openWeatherData)
 
 	return domain.Weather{Cloudiness: clouds, ReportDate: dt, DayTimeMinutes: dayTimeMinutes}
 }
