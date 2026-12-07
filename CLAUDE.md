@@ -28,5 +28,5 @@ The GitHub Action (`.github/workflows/go.yml`) runs `go run main.go` daily at 07
 
 - `domain` — shared structs `DayReport` and `Weather`.
 - `nepviewer` — POSTs to the NEP echarts endpoint with a date-range payload and maps `xAxisData` (day/month strings, current year assumed) and `series[0]` to `DayReport`s. On fetch or parse errors it deliberately falls back to a single zero-energy report for yesterday instead of failing.
-- `weather` — fetches current weather into `domain.Weather`.
+- `weather` — fetches One Call 3.0 and reduces today's daytime `hourly[]` (sunrise→sunset) to `domain.Weather`: average clouds plus morning (sunrise→solar noon, East) / afternoon (solar noon→sunset, West) clouds, average `uvi`, average visibility and the share of hours with `weather[0].id < 800`. `analytics` adds the matching `weather_history` columns on first run if missing (falls back to the legacy columns if `ALTER` is not permitted). These extra fields are stored and shown in Telegram but not yet used by `PredictEnergy`.
 - `analytics` — opens a package-level `db` handle (`connect()`, which pings and test-queries) and inserts rows. Failures use `log.Fatal`, so any DB error aborts the run.

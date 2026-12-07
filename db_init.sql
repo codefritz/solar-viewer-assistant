@@ -10,5 +10,10 @@ create table weather_history (
     reporting_date date,
     cloudiness int,
     day_minutes int,
+    cloudiness_morning int NULL,
+    cloudiness_afternoon int NULL,
+    uvi_avg float NULL,
+    visibility_avg int NULL,
+    poor_weather_pct int NULL,
     PRIMARY KEY (reporting_date)
 );

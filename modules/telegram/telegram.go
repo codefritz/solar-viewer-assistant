@@ -25,9 +25,13 @@ func SendWeatherOutlook(weather domain.Weather, predictedEnergy float64) {
 		return
 	}
 
-	text := fmt.Sprintf("☀️ *Solar Viewer Weather Outlook*\n📅 Date: %s\n☁️ Cloudiness: %d%%\n⏱️ Day Length: %d mins\n⚡ *Predicted Energy:* %.2f kWh",
+	text := fmt.Sprintf("☀️ *Solar Viewer Weather Outlook*\n📅 Date: %s\n☁️ Cloudiness: %d%% (morning %d%%, afternoon %d%%)\n🔆 UV index (avg): %.1f\n🌧️ Poor-weather hours: %d%%\n⏱️ Day Length: %d mins\n⚡ *Predicted Energy:* %.2f kWh",
 		weather.ReportDate.Format("2006-01-02"),
 		weather.Cloudiness,
+		weather.CloudinessMorning,
+		weather.CloudinessAfternoon,
+		weather.UVIAvg,
+		weather.PoorWeatherPct,
 		weather.DayTimeMinutes,
 		predictedEnergy,
 	)
