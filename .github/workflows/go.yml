@@ -39,6 +39,7 @@ jobs:
         TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         BACKFILL_FROM: ${{ vars.BACKFILL_FROM }}
         BACKFILL_TO: ${{ vars.BACKFILL_TO }}
+        BACKFILL_MAX_DAYS: ${{ vars.BACKFILL_MAX_DAYS }}
       working-directory: ./
       run: go run main.go
       

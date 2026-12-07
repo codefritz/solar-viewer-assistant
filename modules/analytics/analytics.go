@@ -23,36 +23,49 @@ func UpdateHistory(dayReports []domain.DayReport, weather domain.Weather) {
 	updateWeather(weather)
 }
 
-// BackfillWeather stores historical weather rows. Existing dates are left untouched.
+// BackfillWeather stores historical weather rows. Rows that already carry detail values keep
+// them; a missing UV index never overwrites an existing one.
 func BackfillWeather(weathers []domain.Weather) {
 	connect()
+	detail := ensureWeatherColumns()
 	for _, w := range weathers {
 		log.Printf("Backfill weather data for date: %s ...", w.ReportDate.Format("2006-01-02"))
-		_, err := db.Exec("INSERT IGNORE INTO `weather_history` (`reporting_date`, `cloudiness`, `day_minutes`) VALUES (?, ?, ?);",
-			w.ReportDate, w.Cloudiness, w.DayTimeMinutes)
+		var err error
+		if detail {
+			err = upsertWeatherDetails(w)
+		} else {
+			_, err = db.Exec("INSERT IGNORE INTO `weather_history` (`reporting_date`, `cloudiness`, `day_minutes`) VALUES (?, ?, ?);",
+				w.ReportDate, w.Cloudiness, w.DayTimeMinutes)
+		}
 		if err != nil {
 			log.Fatal(err)
 		}
 	}
 }
 
-// MissingWeatherDates returns the dates in [from, to] that have no row in weather_history.
+// MissingWeatherDates returns the dates in [from, to] that have no row in weather_history,
+// or (when the detail columns exist) a row without the morning/afternoon split.
 func MissingWeatherDates(from, to time.Time) []time.Time {
 	connect()
-	rows, err := db.Query("SELECT reporting_date FROM weather_history WHERE reporting_date BETWEEN ? AND ?",
-		from.Format("2006-01-02"), to.Format("2006-01-02"))
+	detail := ensureWeatherColumns()
+	query := "SELECT reporting_date, 1 FROM weather_history WHERE reporting_date BETWEEN ? AND ?"
+	if detail {
+		query = "SELECT reporting_date, cloudiness_morning IS NOT NULL FROM weather_history WHERE reporting_date BETWEEN ? AND ?"
+	}
+	rows, err := db.Query(query, from.Format("2006-01-02"), to.Format("2006-01-02"))
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer rows.Close()
 
-	existing := map[string]bool{}
+	complete := map[string]bool{}
 	for rows.Next() {
 		var d []byte
-		if err := rows.Scan(&d); err != nil {
+		var hasDetail bool
+		if err := rows.Scan(&d, &hasDetail); err != nil {
 			log.Fatal(err)
 		}
-		existing[string(d)[:10]] = true
+		complete[string(d)[:10]] = hasDetail
 	}
 	if err := rows.Err(); err != nil {
 		log.Fatal(err)
@@ -60,7 +73,7 @@ func MissingWeatherDates(from, to time.Time) []time.Time {
 
 	var missing []time.Time
 	for d := from; !d.After(to); d = d.AddDate(0, 0, 1) {
-		if !existing[d.Format("2006-01-02")] {
+		if !complete[d.Format("2006-01-02")] {
 			missing = append(missing, d)
 		}
 	}
@@ -103,28 +116,33 @@ func ensureWeatherColumns() bool {
 func updateWeather(weather domain.Weather) {
 	log.Printf("Store weather data for date: %s ...", weather.ReportDate.String())
 
-	var (
-		resp sql.Result
-		err  error
-	)
 	if ensureWeatherColumns() {
-		resp, err = db.Exec("INSERT INTO `weather_history` (`reporting_date`, `cloudiness`, `day_minutes`, "+
-			"`cloudiness_morning`, `cloudiness_afternoon`, `uvi_avg`, `visibility_avg`, `poor_weather_pct`) VALUES (?, ?, ?, ?, ?, ?, ?, ?) "+
-			"ON DUPLICATE KEY UPDATE `cloudiness` = VALUES(`cloudiness`), `day_minutes` = VALUES(`day_minutes`), "+
-			"`cloudiness_morning` = VALUES(`cloudiness_morning`), `cloudiness_afternoon` = VALUES(`cloudiness_afternoon`), "+
-			"`uvi_avg` = VALUES(`uvi_avg`), `visibility_avg` = VALUES(`visibility_avg`), `poor_weather_pct` = VALUES(`poor_weather_pct`);",
-			weather.ReportDate, weather.Cloudiness, weather.DayTimeMinutes,
-			weather.CloudinessMorning, weather.CloudinessAfternoon, weather.UVIAvg, weather.VisibilityAvg, weather.PoorWeatherPct)
-	} else {
-		resp, err = db.Exec("INSERT INTO `weather_history` (`reporting_date`, `cloudiness`, `day_minutes`) VALUES (?, ?, ?) "+
-			"ON DUPLICATE KEY UPDATE `cloudiness` = VALUES(`cloudiness`), `day_minutes` = VALUES(`day_minutes`);",
-			weather.ReportDate, weather.Cloudiness, weather.DayTimeMinutes)
+		if err := upsertWeatherDetails(weather); err != nil {
+			log.Fatalf("Impossible to insert weather data: %s", err)
+		}
+		return
 	}
+	resp, err := db.Exec("INSERT INTO `weather_history` (`reporting_date`, `cloudiness`, `day_minutes`) VALUES (?, ?, ?) "+
+		"ON DUPLICATE KEY UPDATE `cloudiness` = VALUES(`cloudiness`), `day_minutes` = VALUES(`day_minutes`);",
+		weather.ReportDate, weather.Cloudiness, weather.DayTimeMinutes)
 	if err != nil {
 		log.Fatalf("Impossible to insert weather data: %s", err)
 	}
-
 	log.Println("Inserted row: ", resp)
+}
+
+// upsertWeatherDetails writes a weather row including the detail columns. Without a known UV
+// index the stored value is left untouched (NULL for new rows).
+func upsertWeatherDetails(weather domain.Weather) error {
+	uvi := sql.NullFloat64{Float64: weather.UVIAvg, Valid: weather.HasUVI}
+	_, err := db.Exec("INSERT INTO `weather_history` (`reporting_date`, `cloudiness`, `day_minutes`, "+
+		"`cloudiness_morning`, `cloudiness_afternoon`, `uvi_avg`, `visibility_avg`, `poor_weather_pct`) VALUES (?, ?, ?, ?, ?, ?, ?, ?) "+
+		"ON DUPLICATE KEY UPDATE `cloudiness` = VALUES(`cloudiness`), `day_minutes` = VALUES(`day_minutes`), "+
+		"`cloudiness_morning` = VALUES(`cloudiness_morning`), `cloudiness_afternoon` = VALUES(`cloudiness_afternoon`), "+
+		"`uvi_avg` = COALESCE(VALUES(`uvi_avg`), `uvi_avg`), `visibility_avg` = VALUES(`visibility_avg`), `poor_weather_pct` = VALUES(`poor_weather_pct`);",
+		weather.ReportDate, weather.Cloudiness, weather.DayTimeMinutes,
+		weather.CloudinessMorning, weather.CloudinessAfternoon, uvi, weather.VisibilityAvg, weather.PoorWeatherPct)
+	return err
 }
 
 type DailyForecast struct {

@@ -20,7 +20,7 @@ Go (1.20) job that fetches daily energy yield of a balcony solar plant (NEP View
 
 The GitHub Action (`.github/workflows/go.yml`) runs `go run main.go` daily at 07:17 Europe/Berlin (cron `17 7 * * *` with `timezone: 'Europe/Berlin'`; off-peak minute because GitHub delays/drops top-of-hour schedules), on manual `workflow_dispatch`, and on every push to `main`, but only passes `DB_*`, `NEP_USER` and `OW_API_KEY` as secrets.
 
-- `BACKFILL_FROM` (YYYY-MM-DD), optional `BACKFILL_TO` (default yesterday) — when `BACKFILL_FROM` is set, `main.go` only backfills missing `weather_history` rows via OpenWeather One Call 3.0 `timemachine` (needs that subscription on `OW_API_KEY`; one call per missing day, noon UTC sample) and exits.
+- `BACKFILL_FROM` (YYYY-MM-DD), optional `BACKFILL_TO` (default yesterday), optional `BACKFILL_MAX_DAYS` (cap per run, most recent days first) — when `BACKFILL_FROM` is set, `main.go` only backfills `weather_history` rows that are missing or lack the morning/afternoon detail, via OpenWeather One Call 3.0 `timemachine` (needs that subscription on `OW_API_KEY`; **3 calls per day**: midday sample plus one in the middle of the morning and of the afternoon daylight; free tier is 1,000 calls/day), and exits. Historical `uvi` is only served for ~5 days back, so `uvi_avg` stays NULL for older days. If the daily quota runs out it stops and keeps what it fetched.
 
 ## Architecture
 

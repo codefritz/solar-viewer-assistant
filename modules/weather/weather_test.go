@@ -1,6 +1,9 @@
 package weather
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestSummarize_SplitsMorningAndAfternoon(t *testing.T) {
 	// sunrise 06:00, sunset 18:00 -> solar noon 12:00
@@ -36,5 +39,23 @@ func TestSummarize_NoHourlyFallsBackToDaily(t *testing.T) {
 	w := summarize(OneCallResponse{Daily: []OneCallDaily{{Dt: 1, Sunrise: 0, Sunset: 3600, Clouds: 42}}})
 	if w.Cloudiness != 42 || w.CloudinessMorning != 42 || w.CloudinessAfternoon != 42 {
 		t.Fatalf("got %+v", w)
+	}
+}
+
+func TestCombineSamples(t *testing.T) {
+	day := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	e := func(clouds, vis int, uvi float64, id int) TimemachineEntry {
+		return TimemachineEntry{Clouds: clouds, Visibility: vis, Uvi: uvi, Weather: []OneCallCond{{ID: id}}, Sunrise: 3600, Sunset: 3600 + 720*60}
+	}
+	morning, noon, afternoon := e(10, 10000, 1, 800), e(40, 8000, 3, 500), e(100, 6000, 2, 804)
+	w := combineSamples(day, noon, morning, afternoon, true)
+	if w.CloudinessMorning != 10 || w.CloudinessAfternoon != 100 || w.Cloudiness != 50 {
+		t.Fatalf("clouds %d/%d/%d", w.CloudinessMorning, w.CloudinessAfternoon, w.Cloudiness)
+	}
+	if !w.HasUVI || w.UVIAvg != 2 || w.VisibilityAvg != 8000 || w.PoorWeatherPct != 33 || w.DayTimeMinutes != 720 {
+		t.Fatalf("got %+v", w)
+	}
+	if combineSamples(day, noon, morning, afternoon, false).HasUVI {
+		t.Fatal("UVI must be unknown for old days")
 	}
 }
