@@ -177,7 +177,7 @@
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
-                        "rawSql": "SELECT DATE_FORMAT(reporting_date, '%m-%d') AS day, day_minutes FROM defaultdb.weather_history WHERE reporting_date > date_sub(now(), interval ($day_interval) day) AND reporting_date < date_sub(now(), interval 1 day) ORDER BY reporting_date ASC",
+                        "rawSql": "SELECT DATE_FORMAT(reporting_date, '%Y-%m-%d') AS day, day_minutes FROM defaultdb.weather_history WHERE $__timeFilter(reporting_date) ORDER BY reporting_date ASC",
                         "sql": {
                           "columns": [
                             {
@@ -317,7 +317,7 @@
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
-                        "rawSql": "SELECT DATE_FORMAT(reporting_date, '%m-%d') AS day, energy_kw FROM defaultdb.energy_history WHERE reporting_date > date_sub(now(), interval ($day_interval) day) ORDER BY reporting_date ASC;",
+                        "rawSql": "SELECT DATE_FORMAT(reporting_date, '%Y-%m-%d') AS day, energy_kw FROM defaultdb.energy_history WHERE $__timeFilter(reporting_date) ORDER BY reporting_date ASC;",
                         "sql": {
                           "columns": [
                             {
@@ -349,7 +349,7 @@
           "description": "",
           "id": 2,
           "links": [],
-          "title": "Energy produced $day_interval - chart",
+          "title": "Energy produced - chart",
           "vizConfig": {
             "group": "barchart",
             "kind": "VizConfig",
@@ -582,7 +582,7 @@
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
-                        "rawSql": "SELECT SUM(energy_kw) FROM defaultdb.energy_history WHERE reporting_date > date_sub(now(), interval ($day_interval) day)",
+                        "rawSql": "SELECT SUM(energy_kw) AS energy_kw FROM defaultdb.energy_history WHERE $__timeFilter(reporting_date)",
                         "sql": {
                           "columns": [
                             {
@@ -621,7 +621,7 @@
           "description": "",
           "id": 4,
           "links": [],
-          "title": "Energy produced $day_interval kWh",
+          "title": "Total energy produced",
           "vizConfig": {
             "group": "bargauge",
             "kind": "VizConfig",
@@ -700,7 +700,7 @@
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
-                        "rawSql": "SELECT DATE_FORMAT(reporting_date, '%m-%d') AS day, cloudiness FROM defaultdb.weather_history WHERE reporting_date > date_sub(now(), interval ($day_interval) day) AND reporting_date < date_sub(now(), interval 1 day) ORDER BY reporting_date ASC",
+                        "rawSql": "SELECT DATE_FORMAT(reporting_date, '%Y-%m-%d') AS day, cloudiness FROM defaultdb.weather_history WHERE $__timeFilter(reporting_date) ORDER BY reporting_date ASC",
                         "sql": {
                           "columns": [
                             {
@@ -1214,32 +1214,12 @@
         "1d"
       ],
       "fiscalYearStartMonth": 0,
-      "from": "now-15m",
+      "from": "now-60d",
       "hideTimepicker": false,
       "timezone": "browser",
       "to": "now"
     },
     "title": "Solar Viewer",
-    "variables": [
-      {
-        "kind": "CustomVariable",
-        "spec": {
-          "allowCustomValue": true,
-          "current": {
-            "text": "Last 60 days",
-            "value": "61"
-          },
-          "hide": "dontHide",
-          "includeAll": false,
-          "label": "Days ",
-          "multi": false,
-          "name": "day_interval",
-          "options": [],
-          "query": "Last 3 days : 4,Last 7 days : 8,Last 14 days : 15,Last 30 days : 31, Last 60 days : 61, Last 3 Months : 91, Last 1/2 year : 183, Last 1/1 year : 365",
-          "skipUrlSync": false,
-          "valuesFormat": "csv"
-        }
-      }
-    ]
+    "variables": []
   }
 }
