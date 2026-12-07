@@ -5,43 +5,75 @@ import (
 	"fmt"
 	"io/ioutil"
 	"log"
+	"math"
 	"net/http"
 	"os"
 	"solar-viewer.de/modules/domain"
 	"time"
 )
 
-const baseurl = "https://api.openweathermap.org/data/2.5/weather"
+const onecallUrl = "https://api.openweathermap.org/data/3.0/onecall"
 
 func FetchWeather() domain.Weather {
-	log.Printf("Fetching weather jsonData from the server %s...", baseurl)
+	log.Printf("Fetching weather jsonData from the server %s...", onecallUrl)
 
 	// set the openWeatherKey from the environment variable
 	openWeatherKey := os.Getenv("OW_API_KEY")
 
-	url := fmt.Sprintf("%s?lat=%s&lon=%s&appid=%s", baseurl, "52.5901", "13.3729", openWeatherKey)
+	url := fmt.Sprintf("%s?lat=%s&lon=%s&exclude=minutely,alerts&units=metric&appid=%s", onecallUrl, "52.5901", "13.3729", openWeatherKey)
 	jsonData := fetchData(url)
 
-	log.Printf("jsonData: %s\n", jsonData)
+	log.Printf("jsonData length: %d\n", len(jsonData))
 
-	var openWeatherData OpenWeatherData
-	err := json.Unmarshal([]byte(jsonData), &openWeatherData)
+	var resp OneCallResponse
+	err := json.Unmarshal([]byte(jsonData), &resp)
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	clouds := 0
-	if openWeatherData.Clouds != nil {
-		clouds = openWeatherData.Clouds.All
+	var sunrise, sunset int64
+	var dt int64
+	var clouds int
+
+	if len(resp.Daily) > 0 {
+		sunrise = resp.Daily[0].Sunrise
+		sunset = resp.Daily[0].Sunset
+		dt = resp.Daily[0].Dt
+	} else {
+		sunrise = resp.Current.Sunrise
+		sunset = resp.Current.Sunset
+		dt = resp.Current.Dt
 	}
 
-	dayTimeMinutes := (openWeatherData.Sys.Sunset - openWeatherData.Sys.Sunrise) / 60
-	log.Printf("Sunrise: %d, Sunset: %d, DayTimeMinutes: %d\n", openWeatherData.Sys.Sunrise, openWeatherData.Sys.Sunset, dayTimeMinutes)
+	// Calculate daytime hourly[] average clouds
+	var sumClouds int
+	var countClouds int
+	for _, h := range resp.Hourly {
+		if h.Dt >= sunrise && h.Dt <= sunset {
+			sumClouds += h.Clouds
+			countClouds++
+		}
+	}
 
-	dt := time.Unix(openWeatherData.Dt, 0).UTC()
-	log.Printf("OpenWeatherData: %+v\n", openWeatherData)
+	if countClouds > 0 {
+		clouds = int(math.Round(float64(sumClouds) / float64(countClouds)))
+	} else if len(resp.Daily) > 0 {
+		clouds = resp.Daily[0].Clouds
+	} else {
+		clouds = resp.Current.Clouds
+	}
 
-	return domain.Weather{Cloudiness: clouds, ReportDate: dt, DayTimeMinutes: dayTimeMinutes}
+	dayTimeMinutes := int((sunset - sunrise) / 60)
+	log.Printf("Sunrise: %d, Sunset: %d, DayTimeMinutes: %d, Cloudiness: %d (from %d daytime hourly points)\n", sunrise, sunset, dayTimeMinutes, clouds, countClouds)
+
+	reportDate := time.Unix(dt, 0).UTC()
+	log.Printf("OneCallWeather reportDate: %s, Cloudiness: %d\n", reportDate.Format("2006-01-02"), clouds)
+
+	return domain.Weather{
+		Cloudiness:     clouds,
+		ReportDate:     reportDate,
+		DayTimeMinutes: dayTimeMinutes,
+	}
 }
 
 const timemachineUrl = "https://api.openweathermap.org/data/3.0/onecall/timemachine"
@@ -110,17 +142,27 @@ func fetchData(url string) string {
 	return string(body)
 }
 
-type OpenWeatherData struct {
-	Clouds *Clouds `json:"clouds"`
-	Dt     int64   `json:"dt"`
-	Sys    Sys     `json:"sys"`
+type OneCallResponse struct {
+	Current OneCallCurrent `json:"current"`
+	Hourly  []OneCallHourly  `json:"hourly"`
+	Daily   []OneCallDaily   `json:"daily"`
 }
 
-type Clouds struct {
-	All int `json:"all"`
+type OneCallCurrent struct {
+	Dt      int64 `json:"dt"`
+	Sunrise int64 `json:"sunrise"`
+	Sunset  int64 `json:"sunset"`
+	Clouds  int   `json:"clouds"`
 }
 
-type Sys struct {
-	Sunrise int `json:"sunrise"`
-	Sunset  int `json:"sunset"`
+type OneCallHourly struct {
+	Dt     int64 `json:"dt"`
+	Clouds int   `json:"clouds"`
+}
+
+type OneCallDaily struct {
+	Dt      int64 `json:"dt"`
+	Sunrise int64 `json:"sunrise"`
+	Sunset  int64 `json:"sunset"`
+	Clouds  int   `json:"clouds"`
 }
