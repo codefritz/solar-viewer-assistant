@@ -67,20 +67,61 @@ func MissingWeatherDates(from, to time.Time) []time.Time {
 	return missing
 }
 
+// weatherDetailColumns are added to weather_history after the initial schema.
+var weatherDetailColumns = []struct{ name, ddl string }{
+	{"cloudiness_morning", "int NULL"},
+	{"cloudiness_afternoon", "int NULL"},
+	{"uvi_avg", "float NULL"},
+	{"visibility_avg", "int NULL"},
+	{"poor_weather_pct", "int NULL"},
+}
+
+// ensureWeatherColumns adds the detail columns if missing. It reports whether
+// all of them are available, so older databases without ALTER rights keep working.
+func ensureWeatherColumns() bool {
+	ok := true
+	for _, c := range weatherDetailColumns {
+		var n int
+		err := db.QueryRow("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'weather_history' AND column_name = ?", c.name).Scan(&n)
+		if err != nil {
+			log.Printf("Cannot inspect weather_history columns: %s", err)
+			return false
+		}
+		if n > 0 {
+			continue
+		}
+		if _, err := db.Exec("ALTER TABLE `weather_history` ADD COLUMN `" + c.name + "` " + c.ddl); err != nil {
+			log.Printf("Cannot add column %s (apply db_init.sql changes manually): %s", c.name, err)
+			ok = false
+		} else {
+			log.Printf("Added column weather_history.%s", c.name)
+		}
+	}
+	return ok
+}
+
 func updateWeather(weather domain.Weather) {
 	log.Printf("Store weather data for date: %s ...", weather.ReportDate.String())
 
-	query := "INSERT INTO `weather_history` (`reporting_date`, `cloudiness`, `day_minutes`) VALUES (?, ?, ?) " +
-		"ON DUPLICATE KEY UPDATE `cloudiness` = VALUES(`cloudiness`), `day_minutes` = VALUES(`day_minutes`);"
-	insert, err := db.Prepare(query)
+	var (
+		resp sql.Result
+		err  error
+	)
+	if ensureWeatherColumns() {
+		resp, err = db.Exec("INSERT INTO `weather_history` (`reporting_date`, `cloudiness`, `day_minutes`, "+
+			"`cloudiness_morning`, `cloudiness_afternoon`, `uvi_avg`, `visibility_avg`, `poor_weather_pct`) VALUES (?, ?, ?, ?, ?, ?, ?, ?) "+
+			"ON DUPLICATE KEY UPDATE `cloudiness` = VALUES(`cloudiness`), `day_minutes` = VALUES(`day_minutes`), "+
+			"`cloudiness_morning` = VALUES(`cloudiness_morning`), `cloudiness_afternoon` = VALUES(`cloudiness_afternoon`), "+
+			"`uvi_avg` = VALUES(`uvi_avg`), `visibility_avg` = VALUES(`visibility_avg`), `poor_weather_pct` = VALUES(`poor_weather_pct`);",
+			weather.ReportDate, weather.Cloudiness, weather.DayTimeMinutes,
+			weather.CloudinessMorning, weather.CloudinessAfternoon, weather.UVIAvg, weather.VisibilityAvg, weather.PoorWeatherPct)
+	} else {
+		resp, err = db.Exec("INSERT INTO `weather_history` (`reporting_date`, `cloudiness`, `day_minutes`) VALUES (?, ?, ?) "+
+			"ON DUPLICATE KEY UPDATE `cloudiness` = VALUES(`cloudiness`), `day_minutes` = VALUES(`day_minutes`);",
+			weather.ReportDate, weather.Cloudiness, weather.DayTimeMinutes)
+	}
 	if err != nil {
 		log.Fatalf("Impossible to insert weather data: %s", err)
-	}
-	resp, err := insert.Exec(weather.ReportDate, weather.Cloudiness, weather.DayTimeMinutes)
-	insert.Close()
-
-	if err != nil {
-		log.Fatal(err)
 	}
 
 	log.Println("Inserted row: ", resp)

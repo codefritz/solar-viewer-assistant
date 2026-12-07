@@ -31,10 +31,12 @@ func FetchWeather() domain.Weather {
 		log.Fatal(err)
 	}
 
-	var sunrise, sunset int64
-	var dt int64
-	var clouds int
+	return summarize(resp)
+}
 
+// summarize reduces a One Call response to the daytime figures of today.
+func summarize(resp OneCallResponse) domain.Weather {
+	var sunrise, sunset, dt int64
 	if len(resp.Daily) > 0 {
 		sunrise = resp.Daily[0].Sunrise
 		sunset = resp.Daily[0].Sunset
@@ -44,36 +46,76 @@ func FetchWeather() domain.Weather {
 		sunset = resp.Current.Sunset
 		dt = resp.Current.Dt
 	}
+	solarNoon := sunrise + (sunset-sunrise)/2
 
-	// Calculate daytime hourly[] average clouds
-	var sumClouds int
-	var countClouds int
+	var all, morning, afternoon []OneCallHourly
 	for _, h := range resp.Hourly {
-		if h.Dt >= sunrise && h.Dt <= sunset {
-			sumClouds += h.Clouds
-			countClouds++
+		if h.Dt < sunrise || h.Dt > sunset {
+			continue
+		}
+		all = append(all, h)
+		if h.Dt < solarNoon {
+			morning = append(morning, h)
+		} else {
+			afternoon = append(afternoon, h)
 		}
 	}
 
-	if countClouds > 0 {
-		clouds = int(math.Round(float64(sumClouds) / float64(countClouds)))
-	} else if len(resp.Daily) > 0 {
-		clouds = resp.Daily[0].Clouds
-	} else {
-		clouds = resp.Current.Clouds
+	clouds := avgClouds(all, -1)
+	if clouds < 0 {
+		if len(resp.Daily) > 0 {
+			clouds = resp.Daily[0].Clouds
+		} else {
+			clouds = resp.Current.Clouds
+		}
+	}
+	// A half without hourly points falls back to the whole-day value.
+	cloudsMorning := avgClouds(morning, clouds)
+	cloudsAfternoon := avgClouds(afternoon, clouds)
+
+	var uviSum float64
+	var visSum, visCount, poor int
+	for _, h := range all {
+		uviSum += h.Uvi
+		if h.Visibility > 0 {
+			visSum += h.Visibility
+			visCount++
+		}
+		if len(h.Weather) > 0 && h.Weather[0].ID < 800 {
+			poor++
+		}
+	}
+	w := domain.Weather{
+		ReportDate:          time.Unix(dt, 0).UTC(),
+		Cloudiness:          clouds,
+		DayTimeMinutes:      int((sunset - sunrise) / 60),
+		CloudinessMorning:   cloudsMorning,
+		CloudinessAfternoon: cloudsAfternoon,
+	}
+	if n := len(all); n > 0 {
+		w.UVIAvg = math.Round(uviSum/float64(n)*100) / 100
+		w.PoorWeatherPct = int(math.Round(float64(poor) * 100 / float64(n)))
+	}
+	if visCount > 0 {
+		w.VisibilityAvg = visSum / visCount
 	}
 
-	dayTimeMinutes := int((sunset - sunrise) / 60)
-	log.Printf("Sunrise: %d, Sunset: %d, DayTimeMinutes: %d, Cloudiness: %d (from %d daytime hourly points)\n", sunrise, sunset, dayTimeMinutes, clouds, countClouds)
+	log.Printf("Weather %s: clouds %d%% (morning %d%%, afternoon %d%%), uvi avg %.2f, visibility avg %dm, poor-weather hours %d%%, daytime %d min (%d hourly points)",
+		w.ReportDate.Format("2006-01-02"), w.Cloudiness, w.CloudinessMorning, w.CloudinessAfternoon,
+		w.UVIAvg, w.VisibilityAvg, w.PoorWeatherPct, w.DayTimeMinutes, len(all))
+	return w
+}
 
-	reportDate := time.Unix(dt, 0).UTC()
-	log.Printf("OneCallWeather reportDate: %s, Cloudiness: %d\n", reportDate.Format("2006-01-02"), clouds)
-
-	return domain.Weather{
-		Cloudiness:     clouds,
-		ReportDate:     reportDate,
-		DayTimeMinutes: dayTimeMinutes,
+// avgClouds returns the rounded mean cloudiness, or def if there are no points.
+func avgClouds(hours []OneCallHourly, def int) int {
+	if len(hours) == 0 {
+		return def
 	}
+	sum := 0
+	for _, h := range hours {
+		sum += h.Clouds
+	}
+	return int(math.Round(float64(sum) / float64(len(hours))))
 }
 
 const timemachineUrl = "https://api.openweathermap.org/data/3.0/onecall/timemachine"
@@ -143,9 +185,9 @@ func fetchData(url string) string {
 }
 
 type OneCallResponse struct {
-	Current OneCallCurrent `json:"current"`
-	Hourly  []OneCallHourly  `json:"hourly"`
-	Daily   []OneCallDaily   `json:"daily"`
+	Current OneCallCurrent  `json:"current"`
+	Hourly  []OneCallHourly `json:"hourly"`
+	Daily   []OneCallDaily  `json:"daily"`
 }
 
 type OneCallCurrent struct {
@@ -156,8 +198,15 @@ type OneCallCurrent struct {
 }
 
 type OneCallHourly struct {
-	Dt     int64 `json:"dt"`
-	Clouds int   `json:"clouds"`
+	Dt         int64         `json:"dt"`
+	Clouds     int           `json:"clouds"`
+	Uvi        float64       `json:"uvi"`
+	Visibility int           `json:"visibility"`
+	Weather    []OneCallCond `json:"weather"`
+}
+
+type OneCallCond struct {
+	ID int `json:"id"`
 }
 
 type OneCallDaily struct {
