@@ -8,6 +8,7 @@ import (
 	"solar-viewer.de/modules/nepviewer"
 	"solar-viewer.de/modules/telegram"
 	"solar-viewer.de/modules/weather"
+	"strconv"
 	"time"
 )
 
@@ -26,13 +27,25 @@ func backfillWeather(fromStr string) {
 	}
 
 	missing := analytics.MissingWeatherDates(from, to)
-	log.Printf("Backfilling %d missing weather days (%s to %s)", len(missing), from.Format("2006-01-02"), to.Format("2006-01-02"))
+	// Each day costs 3 OpenWeather calls; BACKFILL_MAX_DAYS caps a run (most recent days first).
+	if v := os.Getenv("BACKFILL_MAX_DAYS"); v != "" {
+		max, err := strconv.Atoi(v)
+		if err != nil || max < 0 {
+			log.Fatalf("invalid BACKFILL_MAX_DAYS: %q", v)
+		}
+		if len(missing) > max {
+			missing = missing[len(missing)-max:]
+		}
+	}
+	log.Printf("Backfilling %d weather days to complete (%s to %s), ~%d API calls", len(missing), from.Format("2006-01-02"), to.Format("2006-01-02"), 3*len(missing))
 
 	var reports []domain.Weather
 	for _, day := range missing {
 		w, err := weather.FetchWeatherForDate(day)
 		if err != nil {
-			log.Fatal(err)
+			// Keep what was fetched so far (e.g. daily API quota exhausted).
+			log.Printf("Stopping backfill early: %s", err)
+			break
 		}
 		reports = append(reports, w)
 	}

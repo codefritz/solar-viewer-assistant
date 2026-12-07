@@ -93,6 +93,7 @@ func summarize(resp OneCallResponse) domain.Weather {
 		CloudinessAfternoon: cloudsAfternoon,
 	}
 	if n := len(all); n > 0 {
+		w.HasUVI = true
 		w.UVIAvg = math.Round(uviSum/float64(n)*100) / 100
 		w.PoorWeatherPct = int(math.Round(float64(poor) * 100 / float64(n)))
 	}
@@ -120,41 +121,99 @@ func avgClouds(hours []OneCallHourly, def int) int {
 
 const timemachineUrl = "https://api.openweathermap.org/data/3.0/onecall/timemachine"
 
-// FetchWeatherForDate fetches historical weather for the given day (One Call 3.0 "timemachine"),
-// sampled at noon UTC. Requires a One Call 3.0 subscription on the API key.
+// uviHistoryDays is how far back OpenWeather serves a historical UV index
+// (docs: "only for 5 days back"); we keep a margin.
+const uviHistoryDays = 4
+
+// FetchWeatherForDate fetches historical weather for the given day (One Call 3.0 "timemachine").
+// It costs three API calls: a midday sample (which also yields sunrise/sunset), then one sample
+// in the middle of the morning half and one in the middle of the afternoon half of the daylight.
+// Requires a One Call 3.0 subscription on the API key.
 func FetchWeatherForDate(date time.Time) (domain.Weather, error) {
 	day := time.Date(date.Year(), date.Month(), date.Day(), 0, 0, 0, 0, time.UTC)
-	dt := day.Add(12 * time.Hour).Unix()
 
+	noon, err := fetchTimemachine(day.Add(12 * time.Hour).Unix())
+	if err != nil {
+		return domain.Weather{}, fmt.Errorf("timemachine %s: %w", day.Format("2006-01-02"), err)
+	}
+
+	morningAt, afternoonAt := day.Add(8*time.Hour).Unix(), day.Add(15*time.Hour).Unix()
+	if noon.Sunrise > 0 && noon.Sunset > noon.Sunrise {
+		quarter := int64(noon.Sunset-noon.Sunrise) / 4
+		morningAt, afternoonAt = int64(noon.Sunrise)+quarter, int64(noon.Sunset)-quarter
+	}
+	morning, err := fetchTimemachine(morningAt)
+	if err != nil {
+		return domain.Weather{}, fmt.Errorf("timemachine %s morning: %w", day.Format("2006-01-02"), err)
+	}
+	afternoon, err := fetchTimemachine(afternoonAt)
+	if err != nil {
+		return domain.Weather{}, fmt.Errorf("timemachine %s afternoon: %w", day.Format("2006-01-02"), err)
+	}
+
+	hasUVI := time.Since(day) < uviHistoryDays*24*time.Hour
+	return combineSamples(day, noon, morning, afternoon, hasUVI), nil
+}
+
+// combineSamples builds a day's weather from a midday, a morning and an afternoon sample.
+func combineSamples(day time.Time, noon, morning, afternoon TimemachineEntry, hasUVI bool) domain.Weather {
+	samples := []TimemachineEntry{morning, noon, afternoon}
+	var clouds, vis, visN, poor int
+	var uvi float64
+	for _, e := range samples {
+		clouds += e.Clouds
+		uvi += e.Uvi
+		if e.Visibility > 0 {
+			vis += e.Visibility
+			visN++
+		}
+		if len(e.Weather) > 0 && e.Weather[0].ID < 800 {
+			poor++
+		}
+	}
+	n := float64(len(samples))
+	w := domain.Weather{
+		ReportDate:          day,
+		Cloudiness:          int(math.Round(float64(clouds) / n)),
+		DayTimeMinutes:      (noon.Sunset - noon.Sunrise) / 60,
+		CloudinessMorning:   morning.Clouds,
+		CloudinessAfternoon: afternoon.Clouds,
+		PoorWeatherPct:      int(math.Round(float64(poor) * 100 / n)),
+	}
+	if visN > 0 {
+		w.VisibilityAvg = vis / visN
+	}
+	if hasUVI {
+		w.HasUVI = true
+		w.UVIAvg = math.Round(uvi/n*100) / 100
+	}
+	return w
+}
+
+func fetchTimemachine(dt int64) (TimemachineEntry, error) {
 	url := fmt.Sprintf("%s?lat=%s&lon=%s&dt=%d&appid=%s", timemachineUrl, "52.5901", "13.3729", dt, os.Getenv("OW_API_KEY"))
 	resp, err := http.Get(url)
 	if err != nil {
-		return domain.Weather{}, err
+		return TimemachineEntry{}, err
 	}
 	defer resp.Body.Close()
 
 	body, err := ioutil.ReadAll(resp.Body)
 	if err != nil {
-		return domain.Weather{}, err
+		return TimemachineEntry{}, err
 	}
 	if resp.StatusCode != http.StatusOK {
-		return domain.Weather{}, fmt.Errorf("openweather timemachine for %s: status %d: %s", day.Format("2006-01-02"), resp.StatusCode, body)
+		return TimemachineEntry{}, fmt.Errorf("status %d: %s", resp.StatusCode, body)
 	}
 
 	var data TimemachineData
 	if err := json.Unmarshal(body, &data); err != nil {
-		return domain.Weather{}, err
+		return TimemachineEntry{}, err
 	}
 	if len(data.Data) == 0 {
-		return domain.Weather{}, fmt.Errorf("openweather timemachine for %s: empty data", day.Format("2006-01-02"))
+		return TimemachineEntry{}, fmt.Errorf("empty data")
 	}
-
-	entry := data.Data[0]
-	return domain.Weather{
-		ReportDate:     day,
-		Cloudiness:     entry.Clouds,
-		DayTimeMinutes: (entry.Sunset - entry.Sunrise) / 60,
-	}, nil
+	return data.Data[0], nil
 }
 
 type TimemachineData struct {
@@ -162,9 +221,12 @@ type TimemachineData struct {
 }
 
 type TimemachineEntry struct {
-	Clouds  int `json:"clouds"`
-	Sunrise int `json:"sunrise"`
-	Sunset  int `json:"sunset"`
+	Clouds     int           `json:"clouds"`
+	Sunrise    int           `json:"sunrise"`
+	Sunset     int           `json:"sunset"`
+	Uvi        float64       `json:"uvi"`
+	Visibility int           `json:"visibility"`
+	Weather    []OneCallCond `json:"weather"`
 }
 
 // fetch data from the server via HTTP GET
