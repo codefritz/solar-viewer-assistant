@@ -18,7 +18,7 @@ Go (1.20) job that fetches daily energy yield of a balcony solar plant (NEP View
 - `NEP_USER`, `AUTH_TOKEN`, `SIGN` — NEP Viewer request auth (`modules/nepviewer`)
 - `OW_API_KEY` — OpenWeather (`modules/weather`)
 
-The GitHub Action (`.github/workflows/go.yml`) runs `go run main.go` daily at 07:00 Europe/Berlin (cron `0 7 * * *` with `timezone: 'Europe/Berlin'`) and on every push to `main`, but only passes `DB_*`, `NEP_USER` and `OW_API_KEY` as secrets.
+The GitHub Action (`.github/workflows/go.yml`) runs `go run main.go` daily at 07:17 Europe/Berlin (cron `17 7 * * *` with `timezone: 'Europe/Berlin'`; off-peak minute because GitHub delays/drops top-of-hour schedules), on manual `workflow_dispatch`, and on every push to `main`, but only passes `DB_*`, `NEP_USER` and `OW_API_KEY` as secrets.
 
 - `BACKFILL_FROM` (YYYY-MM-DD), optional `BACKFILL_TO` (default yesterday) — when `BACKFILL_FROM` is set, `main.go` only backfills missing `weather_history` rows via OpenWeather One Call 3.0 `timemachine` (needs that subscription on `OW_API_KEY`; one call per missing day, noon UTC sample) and exits.
 
