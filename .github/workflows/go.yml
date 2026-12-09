@@ -7,7 +7,7 @@ on:
   schedule:
     # * is a special character in YAML, so you have to quote this string
     # TEMP test: 10:05 UTC (revert to '17 6 * * *' = 07:17 Berlin winter)
-    - cron:  '5 10 * * *'
+    - cron:  '10 9 * * *'
   workflow_dispatch:
   push:
     branches:
