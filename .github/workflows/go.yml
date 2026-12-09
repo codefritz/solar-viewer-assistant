@@ -6,8 +6,8 @@ name: solar viewer update
 on:
   schedule:
     # * is a special character in YAML, so you have to quote this string
-    # 06:17 UTC = 07:17 Berlin in winter (08:17 in summer)
-    - cron:  '17 6 * * *'
+    # TEMP test: 10:05 UTC (revert to '17 6 * * *' = 07:17 Berlin winter)
+    - cron:  '5 10 * * *'
   workflow_dispatch:
   push:
     branches:
