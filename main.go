@@ -53,7 +53,22 @@ func backfillWeather(fromStr string) {
 	log.Println("Backfill is done.")
 }
 
+// importEnergy stores manually supplied daily energy values (ENERGY_IMPORT, e.g.
+// "2026-12-05=1.410;2026-12-06=2.270") and exits without fetching anything else.
+func importEnergy(text string) {
+	reports, err := analytics.ParseEnergyImport(text, time.Now().UTC())
+	if err != nil {
+		log.Fatalf("invalid ENERGY_IMPORT: %s", err)
+	}
+	analytics.ImportEnergy(reports)
+	log.Println("Energy import is done.")
+}
+
 func main() {
+	if text := os.Getenv("ENERGY_IMPORT"); text != "" {
+		importEnergy(text)
+		return
+	}
 	if from := os.Getenv("BACKFILL_FROM"); from != "" {
 		backfillWeather(from)
 		return

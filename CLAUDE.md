@@ -22,6 +22,8 @@ The GitHub Action (`.github/workflows/go.yml`) runs `go run main.go` daily at 06
 
 - `BACKFILL_FROM` (YYYY-MM-DD), optional `BACKFILL_TO` (default yesterday), optional `BACKFILL_MAX_DAYS` (cap per run, most recent days first) — when `BACKFILL_FROM` is set, `main.go` only backfills `weather_history` rows that are missing or lack the morning/afternoon detail, via OpenWeather One Call 3.0 `timemachine` (needs that subscription on `OW_API_KEY`; **3 calls per day**: midday sample plus one in the middle of the morning and of the afternoon daylight; free tier is 1,000 calls/day), and exits. Historical `uvi` is only served for ~5 days back, so `uvi_avg` stays NULL for older days. If the daily quota runs out it stops and keeps what it fetched.
 
+- `ENERGY_IMPORT` (e.g. `2026-12-05=1.410;2026-12-06=2.270`) — when set, `main.go` only upserts these daily kWh values into `energy_history` and exits (parser/validation in `modules/analytics/energy_import.go`: completed days only, 0–20 kWh, max 366 entries). Used by the manual workflow `.github/workflows/energy-import.yml` (`workflow_dispatch` with an `energy` input; only repo writers can start it).
+
 ## Architecture
 
 `main.go` is a linear pipeline: `nepviewer.FetchLatestData()` → `weather.FetchWeather()` → `analytics.UpdateHistory(...)`. Module path is `solar-viewer.de`; packages live in `modules/`:
