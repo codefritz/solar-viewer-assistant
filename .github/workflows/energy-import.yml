@@ -1,0 +1,34 @@
+name: energy import
+
+# Manual import of daily energy values into energy_history.
+# Only users with write access to the repo can start this workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      energy:
+        description: "Daily kWh as date=value, separated by ; (e.g. 2026-12-05=1.410;2026-12-06=2.270)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Go
+      uses: actions/setup-go@v4
+      with:
+        go-version: '1.20'
+
+    - name: Import energy values
+      env:
+        # Passed via env (never interpolated into the script); validated strictly by the parser.
+        ENERGY_IMPORT: ${{ inputs.energy }}
+        DB_URL: ${{ secrets.DB_URL }}
+        DB_USER: ${{ secrets.DB_USER }}
+        DB_PASS: ${{ secrets.DB_PASS }}
+      run: go run main.go
