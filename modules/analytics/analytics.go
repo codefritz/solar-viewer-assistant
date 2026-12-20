@@ -152,6 +152,46 @@ type DailyForecast struct {
 	SampleCount int
 }
 
+const createPredictionTableSQL = "CREATE TABLE IF NOT EXISTS `prediction_history` (" +
+	"`reporting_date` date NOT NULL, " +
+	"`predicted_energy_kw` float NOT NULL, " +
+	"`predicted_low_kw` float NULL, " +
+	"`predicted_high_kw` float NULL, " +
+	"`sample_count` int NULL, " +
+	"PRIMARY KEY (`reporting_date`));"
+
+// ensurePredictionTable creates prediction_history if it does not exist yet.
+// It reports whether the table is available, so databases without CREATE rights keep working.
+func ensurePredictionTable() bool {
+	if _, err := db.Exec(createPredictionTableSQL); err != nil {
+		log.Printf("Cannot ensure prediction_history table (apply db_init.sql changes manually): %s", err)
+		return false
+	}
+	return true
+}
+
+// SavePrediction upserts a daily energy forecast into prediction_history so it
+// can later be compared against actual yields in energy_history.
+func SavePrediction(date time.Time, forecast DailyForecast) {
+	if db == nil {
+		connect()
+	}
+	if !ensurePredictionTable() {
+		return
+	}
+	day := date.UTC().Format("2006-01-02")
+	log.Printf("Store prediction data for date: %s (expected %.2f kWh, range %.2f-%.2f, samples %d) ...",
+		day, forecast.ExpectedKWh, forecast.LowKWh, forecast.HighKWh, forecast.SampleCount)
+	query := "INSERT INTO `prediction_history` (`reporting_date`, `predicted_energy_kw`, `predicted_low_kw`, `predicted_high_kw`, `sample_count`) " +
+		"VALUES (?, ?, ?, ?, ?) " +
+		"ON DUPLICATE KEY UPDATE `predicted_energy_kw` = VALUES(`predicted_energy_kw`), " +
+		"`predicted_low_kw` = VALUES(`predicted_low_kw`), `predicted_high_kw` = VALUES(`predicted_high_kw`), " +
+		"`sample_count` = VALUES(`sample_count`);"
+	if _, err := db.Exec(query, day, forecast.ExpectedKWh, forecast.LowKWh, forecast.HighKWh, forecast.SampleCount); err != nil {
+		log.Fatalf("Impossible to insert prediction data: %s", err)
+	}
+}
+
 type weatherEnergySample struct {
 	Cloudiness     int
 	DayTimeMinutes int

@@ -17,3 +17,12 @@ create table weather_history (
     poor_weather_pct int NULL,
     PRIMARY KEY (reporting_date)
 );
+
+create table prediction_history (
+    reporting_date date,
+    predicted_energy_kw float,
+    predicted_low_kw float NULL,
+    predicted_high_kw float NULL,
+    sample_count int NULL,
+    PRIMARY KEY (reporting_date)
+);

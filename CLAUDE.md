@@ -1,34 +1,44 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance to AI coding agents when working with this repository.
 
 ## Overview
 
-Go (1.20) job that fetches daily energy yield of a balcony solar plant (NEP Viewer API) plus weather (OpenWeather) and stores both in a MySQL database, which is visualized in Grafana (`grafana_board.json`). There are no tests and no lint config.
+Go (1.20) job that fetches daily energy yield of a balcony solar plant (NEP Viewer API) plus Berlin weather (`52.5901, 13.3729`, OpenWeather One Call 3.0), stores both in a MySQL database (`defaultdb`, visualized in Grafana via `grafana_board.json`), predicts daily energy yield, and sends a daily outlook via Telegram. There is no lint config.
 
 ## Commands
 
 - Run: `go run main.go` (requires the env vars below and a reachable MySQL DB)
+- Test: `go test ./...` (unit tests in `modules/analytics` and `modules/weather`)
 - Build/vet: `go build ./...`, `go vet ./...`
-- Schema: `db_init.sql` (tables `energy_history`, `weather_history`, both keyed by `reporting_date`, in DB `defaultdb`)
+- Schema: `db_init.sql` (tables `energy_history`, `weather_history`, `prediction_history`, all keyed by `reporting_date`, in DB `defaultdb`)
 
 ## Environment variables
 
 - `DB_URL`, `DB_USER`, `DB_PASS` — MySQL (`modules/analytics`)
 - `NEP_USER`, `AUTH_TOKEN`, `SIGN` — NEP Viewer request auth (`modules/nepviewer`)
-- `OW_API_KEY` — OpenWeather (`modules/weather`)
+- `OW_API_KEY` — OpenWeather One Call 3.0 (`modules/weather`)
+- `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` — optional Telegram outlook notification (`modules/telegram`; skipped if unset)
 
-The GitHub Action (`.github/workflows/go.yml`) runs `go run main.go` daily at 06:17 UTC, i.e. 07:17 Berlin in winter / 08:17 in summer (cron `17 6 * * *`, no `timezone` key since scheduled runs were unreliable with it; off-peak minute because GitHub delays/drops top-of-hour schedules), on manual `workflow_dispatch`, and on every push to `main`, but only passes `DB_*`, `NEP_USER` and `OW_API_KEY` as secrets.
+The GitHub Action (`.github/workflows/go.yml`) runs `go run main.go` daily on a cron schedule (currently `'10 9 * * *'` with a `TEMP test` comment; intended schedule is `'17 6 * * *'`, i.e. 07:17 Berlin in winter / 08:17 in summer, no `timezone` key since scheduled runs were unreliable with it; off-peak minute because GitHub delays/drops top-of-hour schedules), on manual `workflow_dispatch`, and on every push to `main`. It passes `DB_*`, `NEP_USER`, `OW_API_KEY`, `TELEGRAM_*` as secrets and `BACKFILL_*` as variables (it does not pass `AUTH_TOKEN` or `SIGN`).
 
-- `BACKFILL_FROM` (YYYY-MM-DD), optional `BACKFILL_TO` (default yesterday), optional `BACKFILL_MAX_DAYS` (cap per run, most recent days first) — when `BACKFILL_FROM` is set, `main.go` only backfills `weather_history` rows that are missing or lack the morning/afternoon detail, via OpenWeather One Call 3.0 `timemachine` (needs that subscription on `OW_API_KEY`; **3 calls per day**: midday sample plus one in the middle of the morning and of the afternoon daylight; free tier is 1,000 calls/day), and exits. Historical `uvi` is only served for ~5 days back, so `uvi_avg` stays NULL for older days. If the daily quota runs out it stops and keeps what it fetched.
+### Alternate run modes
 
+- `BACKFILL_FROM` (`YYYY-MM-DD`), optional `BACKFILL_TO` (default yesterday), optional `BACKFILL_MAX_DAYS` (cap per run, most recent days first) — when `BACKFILL_FROM` is set, `main.go` only backfills `weather_history` rows that are missing or lack the morning/afternoon detail, via OpenWeather One Call 3.0 `timemachine` (needs that subscription on `OW_API_KEY`; **3 calls per day**: midday sample plus one in the middle of the morning and of the afternoon daylight; free tier is 1,000 calls/day), and exits. Historical `uvi` is only served for ~5 days back, so `uvi_avg` stays `NULL` for older days. If the daily quota runs out it stops and keeps what it fetched.
 - `ENERGY_IMPORT` (e.g. `2026-12-05=1.410;2026-12-06=2.270`) — when set, `main.go` only upserts these daily kWh values into `energy_history` and exits (parser/validation in `modules/analytics/energy_import.go`: completed days only, 0–20 kWh, max 366 entries). Used by the manual workflow `.github/workflows/energy-import.yml` (`workflow_dispatch` with an `energy` input; only repo writers can start it).
 
 ## Architecture
 
-`main.go` is a linear pipeline: `nepviewer.FetchLatestData()` → `weather.FetchWeather()` → `analytics.UpdateHistory(...)`. Module path is `solar-viewer.de`; packages live in `modules/`:
+`main.go` is a linear pipeline: `nepviewer.FetchLatestData()` → `weather.FetchWeather()` → `analytics.UpdateHistory(...)` → `analytics.ForecastDailyEnergy(...)` → `analytics.SavePrediction(...)` → `telegram.SendWeatherOutlook(...)`. Module path is `solar-viewer.de`; packages live in `modules/`:
 
 - `domain` — shared structs `DayReport` and `Weather`.
-- `nepviewer` — POSTs to the NEP echarts endpoint with a date-range payload and maps `xAxisData` (day/month strings, current year assumed) and `series[0]` to `DayReport`s. On fetch or parse errors it deliberately falls back to a single zero-energy report for yesterday instead of failing.
-- `weather` — fetches One Call 3.0 and reduces today's daytime `hourly[]` (sunrise→sunset) to `domain.Weather`: average clouds plus morning (sunrise→solar noon, East) / afternoon (solar noon→sunset, West) clouds, average `uvi`, average visibility and the share of hours with `weather[0].id < 800`. `analytics` adds the matching `weather_history` columns on first run if missing (falls back to the legacy columns if `ALTER` is not permitted). These extra fields are stored and shown in Telegram but not yet used by `PredictEnergy`.
-- `analytics` — opens a package-level `db` handle (`connect()`, which pings and test-queries) and inserts rows. Failures use `log.Fatal`, so any DB error aborts the run.
+- `nepviewer` — POSTs to the NEP echarts endpoint (`api.nepviewer.net/v2/site/statistics/echarts`) with a date-range payload and maps `xAxisData` (day/month strings, current year assumed) and `series[0]` to `DayReport`s. On fetch or parse errors it deliberately falls back to a single zero-energy report for yesterday instead of failing.
+- `weather` — fetches One Call 3.0 and reduces today's daytime `hourly[]` (sunrise→sunset) to `domain.Weather`: average clouds plus morning (sunrise→solar noon, East) / afternoon (solar noon→sunset, West) clouds, average `uvi`, average visibility and the share of hours with `weather[0].id < 800`. `analytics` adds the matching `weather_history` columns on first run if missing (falls back to the legacy columns if `ALTER` is not permitted).
+- `analytics` — opens a package-level `db` handle (`connect()`, which pings and test-queries) and upserts rows. Failures use `log.Fatal`, so any DB error aborts the run. Also provides `PredictEnergy` / `ForecastDailyEnergy` (distance-weighted k-NN average, top 15, over historical days matching `cloudiness` and `day_minutes`, returning a p25–p75 range `DailyForecast`, with a seasonal heuristic fallback when no historical matches exist) and `SavePrediction` (creates `prediction_history` on first run if permitted and upserts the forecast for comparison with `energy_history`). The extra daytime weather fields are stored and shown in Telegram but not yet used by `PredictEnergy`.
+- `telegram` — sends a Markdown weather outlook and predicted energy message to Telegram via the Bot API when `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` are set.
+
+## Known quirks
+
+- `modules/nepviewer/nepviewer.go` currently sends a hardcoded `RangeDate: "2025-08-01~2025-08-01"`.
+- `.github/workflows/go.yml` has a temporary cron (`'10 9 * * *'`) and omits `AUTH_TOKEN` and `SIGN`.
+- `fallbackPredictEnergy` in `modules/analytics/analytics.go` is tuned for a larger 40-module East/West array (`clearSkyKWh` up to 90 kWh) rather than a small balcony plant.

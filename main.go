@@ -78,8 +78,9 @@ func main() {
 	dayReports := nepviewer.FetchLatestData()
 	weatherReport := weather.FetchWeather()
 	analytics.UpdateHistory(dayReports, weatherReport)
-	predictedEnergy := analytics.PredictEnergy(weatherReport)
-	telegram.SendWeatherOutlook(weatherReport, predictedEnergy)
+	forecast := analytics.ForecastDailyEnergy(weatherReport)
+	analytics.SavePrediction(weatherReport.ReportDate, forecast)
+	telegram.SendWeatherOutlook(weatherReport, forecast.ExpectedKWh)
 
 	log.Println(weatherReport)
 	log.Println("Update is done.")
