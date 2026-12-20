@@ -28,4 +28,13 @@ type Weather struct {
 	// PoorWeatherPct is the share (0-100) of daytime hours whose weather[0].id
 	// is a thunderstorm, drizzle, rain, snow or atmosphere (fog, mist, ...) code, i.e. id < 800.
 	PoorWeatherPct int
+
+	// Step-2 precipitation and temperature breakdown (daytime hours).
+	RainMM       float64
+	SnowMM       float64
+	RainHoursPct int
+	SnowHoursPct int
+	FogHoursPct  int
+	TempAvg      float64
+	HasTemp      bool
 }

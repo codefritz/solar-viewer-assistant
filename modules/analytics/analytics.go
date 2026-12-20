@@ -50,7 +50,7 @@ func MissingWeatherDates(from, to time.Time) []time.Time {
 	detail := ensureWeatherColumns()
 	query := "SELECT reporting_date, 1 FROM weather_history WHERE reporting_date BETWEEN ? AND ?"
 	if detail {
-		query = "SELECT reporting_date, cloudiness_morning IS NOT NULL FROM weather_history WHERE reporting_date BETWEEN ? AND ?"
+		query = "SELECT reporting_date, cloudiness_morning IS NOT NULL AND temp_avg IS NOT NULL FROM weather_history WHERE reporting_date BETWEEN ? AND ?"
 	}
 	rows, err := db.Query(query, from.Format("2006-01-02"), to.Format("2006-01-02"))
 	if err != nil {
@@ -87,6 +87,12 @@ var weatherDetailColumns = []struct{ name, ddl string }{
 	{"uvi_avg", "float NULL"},
 	{"visibility_avg", "int NULL"},
 	{"poor_weather_pct", "int NULL"},
+	{"rain_mm", "float NULL"},
+	{"snow_mm", "float NULL"},
+	{"rain_hours_pct", "int NULL"},
+	{"snow_hours_pct", "int NULL"},
+	{"fog_hours_pct", "int NULL"},
+	{"temp_avg", "float NULL"},
 }
 
 // ensureWeatherColumns adds the detail columns if missing. It reports whether
@@ -132,16 +138,23 @@ func updateWeather(weather domain.Weather) {
 }
 
 // upsertWeatherDetails writes a weather row including the detail columns. Without a known UV
-// index the stored value is left untouched (NULL for new rows).
+// index or temperature, the stored value is left untouched (NULL for new rows).
 func upsertWeatherDetails(weather domain.Weather) error {
 	uvi := sql.NullFloat64{Float64: weather.UVIAvg, Valid: weather.HasUVI}
+	temp := sql.NullFloat64{Float64: weather.TempAvg, Valid: weather.HasTemp}
 	_, err := db.Exec("INSERT INTO `weather_history` (`reporting_date`, `cloudiness`, `day_minutes`, "+
-		"`cloudiness_morning`, `cloudiness_afternoon`, `uvi_avg`, `visibility_avg`, `poor_weather_pct`) VALUES (?, ?, ?, ?, ?, ?, ?, ?) "+
+		"`cloudiness_morning`, `cloudiness_afternoon`, `uvi_avg`, `visibility_avg`, `poor_weather_pct`, "+
+		"`rain_mm`, `snow_mm`, `rain_hours_pct`, `snow_hours_pct`, `fog_hours_pct`, `temp_avg`) "+
+		"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "+
 		"ON DUPLICATE KEY UPDATE `cloudiness` = VALUES(`cloudiness`), `day_minutes` = VALUES(`day_minutes`), "+
 		"`cloudiness_morning` = VALUES(`cloudiness_morning`), `cloudiness_afternoon` = VALUES(`cloudiness_afternoon`), "+
-		"`uvi_avg` = COALESCE(VALUES(`uvi_avg`), `uvi_avg`), `visibility_avg` = VALUES(`visibility_avg`), `poor_weather_pct` = VALUES(`poor_weather_pct`);",
+		"`uvi_avg` = COALESCE(VALUES(`uvi_avg`), `uvi_avg`), `visibility_avg` = VALUES(`visibility_avg`), `poor_weather_pct` = VALUES(`poor_weather_pct`), "+
+		"`rain_mm` = VALUES(`rain_mm`), `snow_mm` = VALUES(`snow_mm`), "+
+		"`rain_hours_pct` = VALUES(`rain_hours_pct`), `snow_hours_pct` = VALUES(`snow_hours_pct`), `fog_hours_pct` = VALUES(`fog_hours_pct`), "+
+		"`temp_avg` = COALESCE(VALUES(`temp_avg`), `temp_avg`);",
 		weather.ReportDate, weather.Cloudiness, weather.DayTimeMinutes,
-		weather.CloudinessMorning, weather.CloudinessAfternoon, uvi, weather.VisibilityAvg, weather.PoorWeatherPct)
+		weather.CloudinessMorning, weather.CloudinessAfternoon, uvi, weather.VisibilityAvg, weather.PoorWeatherPct,
+		weather.RainMM, weather.SnowMM, weather.RainHoursPct, weather.SnowHoursPct, weather.FogHoursPct, temp)
 	return err
 }
 

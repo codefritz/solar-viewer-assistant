@@ -73,16 +73,35 @@ func summarize(resp OneCallResponse) domain.Weather {
 	cloudsMorning := avgClouds(morning, clouds)
 	cloudsAfternoon := avgClouds(afternoon, clouds)
 
-	var uviSum float64
-	var visSum, visCount, poor int
+	var uviSum, tempSum, rainSum, snowSum float64
+	var visSum, visCount, poor, rainHours, snowHours, fogHours int
 	for _, h := range all {
 		uviSum += h.Uvi
+		tempSum += h.Temp
+		if h.Rain != nil {
+			rainSum += h.Rain.OneHour
+		}
+		if h.Snow != nil {
+			snowSum += h.Snow.OneHour
+		}
 		if h.Visibility > 0 {
 			visSum += h.Visibility
 			visCount++
 		}
-		if len(h.Weather) > 0 && h.Weather[0].ID < 800 {
-			poor++
+		if len(h.Weather) > 0 {
+			r, s, f, p := classifyCondition(h.Weather[0].ID)
+			if r {
+				rainHours++
+			}
+			if s {
+				snowHours++
+			}
+			if f {
+				fogHours++
+			}
+			if p {
+				poor++
+			}
 		}
 	}
 	w := domain.Weather{
@@ -91,19 +110,29 @@ func summarize(resp OneCallResponse) domain.Weather {
 		DayTimeMinutes:      int((sunset - sunrise) / 60),
 		CloudinessMorning:   cloudsMorning,
 		CloudinessAfternoon: cloudsAfternoon,
+		RainMM:              math.Round(rainSum*100) / 100,
+		SnowMM:              math.Round(snowSum*100) / 100,
 	}
 	if n := len(all); n > 0 {
+		nf := float64(n)
 		w.HasUVI = true
-		w.UVIAvg = math.Round(uviSum/float64(n)*100) / 100
-		w.PoorWeatherPct = int(math.Round(float64(poor) * 100 / float64(n)))
+		w.UVIAvg = math.Round(uviSum/nf*100) / 100
+		w.HasTemp = true
+		w.TempAvg = math.Round(tempSum/nf*100) / 100
+		w.PoorWeatherPct = int(math.Round(float64(poor) * 100 / nf))
+		w.RainHoursPct = int(math.Round(float64(rainHours) * 100 / nf))
+		w.SnowHoursPct = int(math.Round(float64(snowHours) * 100 / nf))
+		w.FogHoursPct = int(math.Round(float64(fogHours) * 100 / nf))
 	}
 	if visCount > 0 {
 		w.VisibilityAvg = visSum / visCount
 	}
 
-	log.Printf("Weather %s: clouds %d%% (morning %d%%, afternoon %d%%), uvi avg %.2f, visibility avg %dm, poor-weather hours %d%%, daytime %d min (%d hourly points)",
+	log.Printf("Weather %s: clouds %d%% (morning %d%%, afternoon %d%%), temp %.1f°C, uvi avg %.2f, visibility avg %dm, poor %d%% (rain %d%%/%.2fmm, snow %d%%/%.2fmm, fog %d%%), daytime %d min (%d hourly points)",
 		w.ReportDate.Format("2006-01-02"), w.Cloudiness, w.CloudinessMorning, w.CloudinessAfternoon,
-		w.UVIAvg, w.VisibilityAvg, w.PoorWeatherPct, w.DayTimeMinutes, len(all))
+		w.TempAvg, w.UVIAvg, w.VisibilityAvg, w.PoorWeatherPct,
+		w.RainHoursPct, w.RainMM, w.SnowHoursPct, w.SnowMM, w.FogHoursPct,
+		w.DayTimeMinutes, len(all))
 	return w
 }
 
@@ -155,30 +184,79 @@ func FetchWeatherForDate(date time.Time) (domain.Weather, error) {
 	return combineSamples(day, noon, morning, afternoon, hasUVI), nil
 }
 
+// classifyCondition maps an OpenWeather weather[0].id code to rain (including
+// thunderstorm and drizzle: 200-599), snow (600-699), fog/atmosphere (700-799),
+// and the combined poor-weather flag (id < 800).
+func classifyCondition(id int) (rain, snow, fog, poor bool) {
+	if id >= 800 {
+		return false, false, false, false
+	}
+	switch {
+	case id >= 200 && id < 600:
+		return true, false, false, true
+	case id >= 600 && id < 700:
+		return false, true, false, true
+	case id >= 700 && id < 800:
+		return false, false, true, true
+	default:
+		return false, false, false, true
+	}
+}
+
 // combineSamples builds a day's weather from a midday, a morning and an afternoon sample.
+// Because timemachine reports rain/snow as hourly rates (mm/h), the mean rate across the
+// 3 samples is scaled by daytime duration to stay comparable with summarize()'s hourly sum.
 func combineSamples(day time.Time, noon, morning, afternoon TimemachineEntry, hasUVI bool) domain.Weather {
 	samples := []TimemachineEntry{morning, noon, afternoon}
-	var clouds, vis, visN, poor int
-	var uvi float64
+	var clouds, vis, visN, poor, rainHours, snowHours, fogHours int
+	var uvi, temp, rainRateSum, snowRateSum float64
 	for _, e := range samples {
 		clouds += e.Clouds
 		uvi += e.Uvi
+		temp += e.Temp
+		if e.Rain != nil {
+			rainRateSum += e.Rain.OneHour
+		}
+		if e.Snow != nil {
+			snowRateSum += e.Snow.OneHour
+		}
 		if e.Visibility > 0 {
 			vis += e.Visibility
 			visN++
 		}
-		if len(e.Weather) > 0 && e.Weather[0].ID < 800 {
-			poor++
+		if len(e.Weather) > 0 {
+			r, s, f, p := classifyCondition(e.Weather[0].ID)
+			if r {
+				rainHours++
+			}
+			if s {
+				snowHours++
+			}
+			if f {
+				fogHours++
+			}
+			if p {
+				poor++
+			}
 		}
 	}
 	n := float64(len(samples))
+	dayMinutes := (noon.Sunset - noon.Sunrise) / 60
+	dayHours := float64(dayMinutes) / 60.0
 	w := domain.Weather{
 		ReportDate:          day,
 		Cloudiness:          int(math.Round(float64(clouds) / n)),
-		DayTimeMinutes:      (noon.Sunset - noon.Sunrise) / 60,
+		DayTimeMinutes:      dayMinutes,
 		CloudinessMorning:   morning.Clouds,
 		CloudinessAfternoon: afternoon.Clouds,
 		PoorWeatherPct:      int(math.Round(float64(poor) * 100 / n)),
+		RainHoursPct:        int(math.Round(float64(rainHours) * 100 / n)),
+		SnowHoursPct:        int(math.Round(float64(snowHours) * 100 / n)),
+		FogHoursPct:         int(math.Round(float64(fogHours) * 100 / n)),
+		RainMM:              math.Round((rainRateSum/n)*dayHours*100) / 100,
+		SnowMM:              math.Round((snowRateSum/n)*dayHours*100) / 100,
+		TempAvg:             math.Round(temp/n*100) / 100,
+		HasTemp:             true,
 	}
 	if visN > 0 {
 		w.VisibilityAvg = vis / visN
@@ -191,7 +269,7 @@ func combineSamples(day time.Time, noon, morning, afternoon TimemachineEntry, ha
 }
 
 func fetchTimemachine(dt int64) (TimemachineEntry, error) {
-	url := fmt.Sprintf("%s?lat=%s&lon=%s&dt=%d&appid=%s", timemachineUrl, "52.5901", "13.3729", dt, os.Getenv("OW_API_KEY"))
+	url := fmt.Sprintf("%s?lat=%s&lon=%s&dt=%d&units=metric&appid=%s", timemachineUrl, "52.5901", "13.3729", dt, os.Getenv("OW_API_KEY"))
 	resp, err := http.Get(url)
 	if err != nil {
 		return TimemachineEntry{}, err
@@ -220,13 +298,20 @@ type TimemachineData struct {
 	Data []TimemachineEntry `json:"data"`
 }
 
+type OneCallPrecip struct {
+	OneHour float64 `json:"1h"`
+}
+
 type TimemachineEntry struct {
-	Clouds     int           `json:"clouds"`
-	Sunrise    int           `json:"sunrise"`
-	Sunset     int           `json:"sunset"`
-	Uvi        float64       `json:"uvi"`
-	Visibility int           `json:"visibility"`
-	Weather    []OneCallCond `json:"weather"`
+	Clouds     int            `json:"clouds"`
+	Sunrise    int            `json:"sunrise"`
+	Sunset     int            `json:"sunset"`
+	Temp       float64        `json:"temp"`
+	Uvi        float64        `json:"uvi"`
+	Visibility int            `json:"visibility"`
+	Weather    []OneCallCond  `json:"weather"`
+	Rain       *OneCallPrecip `json:"rain"`
+	Snow       *OneCallPrecip `json:"snow"`
 }
 
 // fetch data from the server via HTTP GET
@@ -260,11 +345,14 @@ type OneCallCurrent struct {
 }
 
 type OneCallHourly struct {
-	Dt         int64         `json:"dt"`
-	Clouds     int           `json:"clouds"`
-	Uvi        float64       `json:"uvi"`
-	Visibility int           `json:"visibility"`
-	Weather    []OneCallCond `json:"weather"`
+	Dt         int64          `json:"dt"`
+	Clouds     int            `json:"clouds"`
+	Temp       float64        `json:"temp"`
+	Uvi        float64        `json:"uvi"`
+	Visibility int            `json:"visibility"`
+	Weather    []OneCallCond  `json:"weather"`
+	Rain       *OneCallPrecip `json:"rain"`
+	Snow       *OneCallPrecip `json:"snow"`
 }
 
 type OneCallCond struct {
