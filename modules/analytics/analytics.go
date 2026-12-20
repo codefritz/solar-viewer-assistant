@@ -193,16 +193,37 @@ func SavePrediction(date time.Time, forecast DailyForecast) {
 }
 
 type weatherEnergySample struct {
-	Cloudiness     int
-	DayTimeMinutes int
-	EnergyKW       float64
+	Cloudiness          int
+	DayTimeMinutes      int
+	CloudinessMorning   *int
+	CloudinessAfternoon *int
+	VisibilityAvg       *int
+	PoorWeatherPct      *int
+	EnergyKW            float64
 }
 
 const (
-	predictionCloudScale  = 15.0 // 15% cloudiness difference = 1 sigma
-	predictionDayMinScale = 45.0 // 45 min daylight difference = 1 sigma
-	predictionTopK        = 15
+	predictionCloudScale     = 15.0   // 15% cloudiness difference = 1 sigma
+	predictionDayMinScale    = 45.0   // 45 min daylight difference = 1 sigma
+	predictionHalfCloudScale = 20.0   // 20% morning/afternoon cloudiness diff = 1 sigma
+	predictionPoorScale      = 25.0   // 25% poor-weather hours diff = 1 sigma
+	predictionVisScale       = 2500.0 // 2500 m visibility diff = 1 sigma
+	predictionTopK           = 15
+
+	predictionWeightCloud     = 1.0
+	predictionWeightDayMin    = 1.0
+	predictionWeightHalfCloud = 0.5 // morning + afternoon together equal overall cloudiness
+	predictionWeightPoor      = 0.75
+	predictionWeightVis       = 0.5
 )
+
+func nullIntPtr(n sql.NullInt64) *int {
+	if !n.Valid {
+		return nil
+	}
+	v := int(n.Int64)
+	return &v
+}
 
 // PredictEnergy estimates daily PV yield (kWh) for the given weather using a
 // distance-weighted average of the closest historical days.
@@ -214,29 +235,60 @@ func PredictEnergy(weather domain.Weather) float64 {
 // and matched sample count based on historical weather/energy pairs.
 func ForecastDailyEnergy(weather domain.Weather) DailyForecast {
 	connect()
-	query := `
-		SELECT w.cloudiness, w.day_minutes, e.energy_kw
+	detailQuery := `
+		SELECT w.cloudiness, w.day_minutes,
+		       w.cloudiness_morning, w.cloudiness_afternoon,
+		       w.visibility_avg, w.poor_weather_pct,
+		       e.energy_kw
 		FROM energy_history e
 		JOIN weather_history w ON e.reporting_date = w.reporting_date
 		WHERE e.energy_kw > 0
 		  AND ABS(w.cloudiness - ?) <= 40
 		  AND ABS(w.day_minutes - ?) <= 75
 	`
-	rows, err := db.Query(query, weather.Cloudiness, weather.DayTimeMinutes)
+	rows, err := db.Query(detailQuery, weather.Cloudiness, weather.DayTimeMinutes)
+	withDetails := true
 	if err != nil {
-		log.Printf("ForecastDailyEnergy query error, using heuristic fallback: %s", err)
-		est := fallbackPredictEnergy(weather)
-		return DailyForecast{ExpectedKWh: est, LowKWh: est, HighKWh: est}
+		// Fall back to the legacy schema if detail columns are not present yet.
+		log.Printf("ForecastDailyEnergy detail query failed, falling back to legacy columns: %s", err)
+		legacyQuery := `
+			SELECT w.cloudiness, w.day_minutes, e.energy_kw
+			FROM energy_history e
+			JOIN weather_history w ON e.reporting_date = w.reporting_date
+			WHERE e.energy_kw > 0
+			  AND ABS(w.cloudiness - ?) <= 40
+			  AND ABS(w.day_minutes - ?) <= 75
+		`
+		rows, err = db.Query(legacyQuery, weather.Cloudiness, weather.DayTimeMinutes)
+		withDetails = false
+		if err != nil {
+			log.Printf("ForecastDailyEnergy query error, using heuristic fallback: %s", err)
+			est := fallbackPredictEnergy(weather)
+			return DailyForecast{ExpectedKWh: est, LowKWh: est, HighKWh: est}
+		}
 	}
 	defer rows.Close()
 
 	var samples []weatherEnergySample
 	for rows.Next() {
 		var s weatherEnergySample
-		if err := rows.Scan(&s.Cloudiness, &s.DayTimeMinutes, &s.EnergyKW); err != nil {
-			log.Printf("ForecastDailyEnergy scan error, using heuristic fallback: %s", err)
-			est := fallbackPredictEnergy(weather)
-			return DailyForecast{ExpectedKWh: est, LowKWh: est, HighKWh: est}
+		if withDetails {
+			var morning, afternoon, vis, poor sql.NullInt64
+			if err := rows.Scan(&s.Cloudiness, &s.DayTimeMinutes, &morning, &afternoon, &vis, &poor, &s.EnergyKW); err != nil {
+				log.Printf("ForecastDailyEnergy scan error, using heuristic fallback: %s", err)
+				est := fallbackPredictEnergy(weather)
+				return DailyForecast{ExpectedKWh: est, LowKWh: est, HighKWh: est}
+			}
+			s.CloudinessMorning = nullIntPtr(morning)
+			s.CloudinessAfternoon = nullIntPtr(afternoon)
+			s.VisibilityAvg = nullIntPtr(vis)
+			s.PoorWeatherPct = nullIntPtr(poor)
+		} else {
+			if err := rows.Scan(&s.Cloudiness, &s.DayTimeMinutes, &s.EnergyKW); err != nil {
+				log.Printf("ForecastDailyEnergy scan error, using heuristic fallback: %s", err)
+				est := fallbackPredictEnergy(weather)
+				return DailyForecast{ExpectedKWh: est, LowKWh: est, HighKWh: est}
+			}
 		}
 		samples = append(samples, s)
 	}
@@ -255,6 +307,11 @@ func forecastFromSamples(samples []weatherEnergySample, target domain.Weather) D
 		return DailyForecast{ExpectedKWh: est, LowKWh: est, HighKWh: est}
 	}
 
+	// Only compare optional detail fields when the target actually carries them,
+	// so callers supplying only {Cloudiness, DayTimeMinutes} don't match on zero defaults.
+	targetHasDetails := target.HasUVI || target.VisibilityAvg > 0 ||
+		target.CloudinessMorning > 0 || target.CloudinessAfternoon > 0 || target.PoorWeatherPct > 0
+
 	type weightedSample struct {
 		dist2  float64
 		weight float64
@@ -265,7 +322,36 @@ func forecastFromSamples(samples []weatherEnergySample, target domain.Weather) D
 	for _, s := range samples {
 		dc := float64(s.Cloudiness-target.Cloudiness) / predictionCloudScale
 		dd := float64(s.DayTimeMinutes-target.DayTimeMinutes) / predictionDayMinScale
-		dist2 := dc*dc + dd*dd
+		weightedDistSum := predictionWeightCloud*dc*dc + predictionWeightDayMin*dd*dd
+		featureWeight := predictionWeightCloud + predictionWeightDayMin
+
+		if targetHasDetails {
+			if s.CloudinessMorning != nil {
+				d := float64(*s.CloudinessMorning-target.CloudinessMorning) / predictionHalfCloudScale
+				weightedDistSum += predictionWeightHalfCloud * d * d
+				featureWeight += predictionWeightHalfCloud
+			}
+			if s.CloudinessAfternoon != nil {
+				d := float64(*s.CloudinessAfternoon-target.CloudinessAfternoon) / predictionHalfCloudScale
+				weightedDistSum += predictionWeightHalfCloud * d * d
+				featureWeight += predictionWeightHalfCloud
+			}
+			if s.PoorWeatherPct != nil {
+				d := float64(*s.PoorWeatherPct-target.PoorWeatherPct) / predictionPoorScale
+				weightedDistSum += predictionWeightPoor * d * d
+				featureWeight += predictionWeightPoor
+			}
+			if target.VisibilityAvg > 0 && s.VisibilityAvg != nil {
+				d := float64(*s.VisibilityAvg-target.VisibilityAvg) / predictionVisScale
+				weightedDistSum += predictionWeightVis * d * d
+				featureWeight += predictionWeightVis
+			}
+		}
+
+		// Normalize by active feature weight so legacy rows with NULL detail columns
+		// are neither unfairly penalized nor favored. Scaled by 2.0 so the two-feature
+		// baseline equals dc*dc + dd*dd.
+		dist2 := 2.0 * weightedDistSum / featureWeight
 		scored = append(scored, weightedSample{
 			dist2:  dist2,
 			weight: math.Exp(-0.5 * dist2),

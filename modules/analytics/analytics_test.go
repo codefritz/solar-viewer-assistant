@@ -87,3 +87,74 @@ func TestFallbackPredictEnergy_BerlinEastWestSeasonalCurve(t *testing.T) {
 		t.Fatalf("expected diffuse summer overcast estimate (15..%v kWh), got %v", summerClear, summerCloudy)
 	}
 }
+
+func intPtr(v int) *int { return &v }
+
+func TestPredictFromSamples_UsesDetailFields(t *testing.T) {
+	target := domain.Weather{
+		Cloudiness:          50,
+		DayTimeMinutes:      600,
+		CloudinessMorning:   20,
+		CloudinessAfternoon: 80,
+		VisibilityAvg:       10000,
+		PoorWeatherPct:      0,
+	}
+	samples := []weatherEnergySample{
+		{
+			Cloudiness:          50,
+			DayTimeMinutes:      600,
+			CloudinessMorning:   intPtr(20),
+			CloudinessAfternoon: intPtr(80),
+			VisibilityAvg:       intPtr(10000),
+			PoorWeatherPct:      intPtr(0),
+			EnergyKW:            4.0,
+		},
+		{
+			Cloudiness:          50,
+			DayTimeMinutes:      600,
+			CloudinessMorning:   intPtr(80),
+			CloudinessAfternoon: intPtr(20),
+			VisibilityAvg:       intPtr(2000),
+			PoorWeatherPct:      intPtr(90),
+			EnergyKW:            0.5,
+		},
+	}
+	got := predictFromSamples(samples, target)
+	if got <= 3.5 || got > 4.0 {
+		t.Fatalf("expected detail-matched sample (4.0) to dominate, got %v", got)
+	}
+}
+
+func TestPredictFromSamples_MixedNullDetailFieldsNormalized(t *testing.T) {
+	target := domain.Weather{
+		Cloudiness:          50,
+		DayTimeMinutes:      600,
+		CloudinessMorning:   20,
+		CloudinessAfternoon: 80,
+		VisibilityAvg:       10000,
+		PoorWeatherPct:      10,
+	}
+	// Both have identical overall cloudiness and daylight; the detailed sample matches
+	// exactly on every detail column, so normalizing by feature weight must give both
+	// equal distance (average = 3.0) rather than penalizing the detailed row.
+	samples := []weatherEnergySample{
+		{
+			Cloudiness:     50,
+			DayTimeMinutes: 600,
+			EnergyKW:       2.0,
+		},
+		{
+			Cloudiness:          50,
+			DayTimeMinutes:      600,
+			CloudinessMorning:   intPtr(20),
+			CloudinessAfternoon: intPtr(80),
+			VisibilityAvg:       intPtr(10000),
+			PoorWeatherPct:      intPtr(10),
+			EnergyKW:            4.0,
+		},
+	}
+	got := predictFromSamples(samples, target)
+	if math.Abs(got-3.0) > 1e-9 {
+		t.Fatalf("expected equal weight for exact detailed match and legacy NULL match (3.0), got %v", got)
+	}
+}

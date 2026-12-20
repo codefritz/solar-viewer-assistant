@@ -15,6 +15,12 @@ create table weather_history (
     uvi_avg float NULL,
     visibility_avg int NULL,
     poor_weather_pct int NULL,
+    rain_mm float NULL,
+    snow_mm float NULL,
+    rain_hours_pct int NULL,
+    snow_hours_pct int NULL,
+    fog_hours_pct int NULL,
+    temp_avg float NULL,
     PRIMARY KEY (reporting_date)
 );
 
