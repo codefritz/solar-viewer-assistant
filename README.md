@@ -23,7 +23,7 @@ go vet ./...
 
 ### Environment variables
 
-- `DB_URL`, `DB_USER`, `DB_PASS` — MySQL connection (`defaultdb`)
+- `DB_URL` (`host:port`), `DB_USER`, `DB_PASS`, optional `DB_NAME` (default `defaultdb`) — MySQL connection
 - `NEP_USER`, `AUTH_TOKEN`, `SIGN` — NEP Viewer API auth
 - `OW_API_KEY` — OpenWeather One Call 3.0 API key
 - `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` — optional Telegram notification

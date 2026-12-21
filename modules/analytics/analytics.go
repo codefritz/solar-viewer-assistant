@@ -443,13 +443,18 @@ func updateEnergy(entry domain.DayReport) {
 	log.Println("Inserted row: ", resp)
 }
 func connect() {
+	// Database name is configurable (DB_NAME); defaults to the legacy "defaultdb".
+	dbName := os.Getenv("DB_NAME")
+	if dbName == "" {
+		dbName = "defaultdb"
+	}
 	// Capture connection properties.
 	cfg := mysql.Config{
 		User:                 os.Getenv("DB_USER"),
 		Passwd:               os.Getenv("DB_PASS"),
 		Net:                  "tcp",
 		Addr:                 os.Getenv("DB_URL"),
-		DBName:               "defaultdb",
+		DBName:               dbName,
 		AllowNativePasswords: true,
 	}
 	// Get a database handle.

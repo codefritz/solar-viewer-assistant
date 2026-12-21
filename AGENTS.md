@@ -16,12 +16,12 @@ Go (1.20) job that fetches daily solar energy yield (NEP Viewer API) plus Berlin
 
 ## Environment variables
 
-- `DB_URL`, `DB_USER`, `DB_PASS` — MySQL (`modules/analytics`)
+- `DB_URL` (`host:port`), `DB_USER`, `DB_PASS`, optional `DB_NAME` (default `defaultdb`) — MySQL (`modules/analytics`)
 - `NEP_USER`, `AUTH_TOKEN`, `SIGN` — NEP Viewer request auth (`modules/nepviewer`)
 - `OW_API_KEY` — OpenWeather One Call 3.0 (`modules/weather`)
 - `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` — optional Telegram outlook notification (`modules/telegram`; skipped if unset)
 
-The GitHub Action (`.github/workflows/go.yml`) runs `go run main.go` daily on a cron schedule (currently `'10 9 * * *'` with a `TEMP test` comment; intended schedule is `'17 6 * * *'`, i.e. 07:17 Berlin in winter / 08:17 in summer, no `timezone` key since scheduled runs were unreliable with it; off-peak minute because GitHub delays/drops top-of-hour schedules), on manual `workflow_dispatch`, and on every push to `main`. It passes `DB_*`, `NEP_USER`, `OW_API_KEY`, `TELEGRAM_*` as secrets and `BACKFILL_*` as variables (it does not pass `AUTH_TOKEN` or `SIGN`).
+The GitHub Action (`.github/workflows/go.yml`) runs `go run main.go` daily on a cron schedule (currently `'10 9 * * *'` with a `TEMP test` comment; intended schedule is `'17 6 * * *'`, i.e. 07:17 Berlin in winter / 08:17 in summer, no `timezone` key since scheduled runs were unreliable with it; off-peak minute because GitHub delays/drops top-of-hour schedules), on manual `workflow_dispatch`, and on every push to `main`. It passes `DB_*` (incl. `DB_NAME`), `NEP_USER`, `OW_API_KEY`, `TELEGRAM_*` as secrets and `BACKFILL_*` as variables (it does not pass `AUTH_TOKEN` or `SIGN`).
 
 ### Alternate run modes
 
