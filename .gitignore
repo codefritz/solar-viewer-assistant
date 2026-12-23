@@ -80,3 +80,9 @@ fabric.properties
 
 # IntelliJ IDEA
 .idea/
+
+# ML experiment
+ml/.venv/
+ml/data/
+ml/out/
+__pycache__/
