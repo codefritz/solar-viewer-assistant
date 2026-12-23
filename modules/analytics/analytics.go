@@ -448,6 +448,10 @@ func connect() {
 	if dbName == "" {
 		dbName = "defaultdb"
 	}
+	dbTLS := os.Getenv("DB_TLS")
+	if dbTLS == "" {
+		dbTLS = "preferred"
+	}
 	// Capture connection properties.
 	cfg := mysql.Config{
 		User:                 os.Getenv("DB_USER"),
@@ -456,6 +460,10 @@ func connect() {
 		Addr:                 os.Getenv("DB_URL"),
 		DBName:               dbName,
 		AllowNativePasswords: true,
+		// MySQL 8.4 defaults to caching_sha2_password, which needs TLS (or an RSA key)
+		// for a first login. "preferred" uses TLS when the server offers it; override
+		// with DB_TLS (true, skip-verify, preferred, false).
+		TLSConfig: dbTLS,
 	}
 	// Get a database handle.
 	var err error
