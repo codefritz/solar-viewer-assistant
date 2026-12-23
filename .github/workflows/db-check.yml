@@ -1,0 +1,43 @@
+name: DB connection check
+
+# Temporary, manual diagnostics for the MySQL secrets. Prints only lengths and
+# whitespace flags, never the secret values. Safe to delete once the DB works.
+on:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check DB connection
+        env:
+          DB_URL: ${{ secrets.DB_URL }}
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASS: ${{ secrets.DB_PASS }}
+          DB_NAME: ${{ secrets.DB_NAME }}
+        run: |
+          set +e
+          echo "Runner egress IP: $(curl -s --max-time 10 https://api.ipify.org)"
+
+          trim() { printf '%s' "$1" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'; }
+
+          for v in DB_URL DB_USER DB_PASS DB_NAME; do
+            val="${!v}"
+            trimmed="$(trim "$val")"
+            ws="no"
+            if [ "${#val}" -ne "${#trimmed}" ]; then ws="YES (leading/trailing)"; fi
+            echo "$v: length=${#val} whitespace_at_edges=$ws"
+          done
+
+          try() { # $1=label $2=url $3=user $4=pass $5=db
+            host="${2%%:*}"; port="${2##*:}"
+            echo "--- $1: host='${host}' port='${port}'"
+            if nc -z -w 5 "$host" "$port"; then echo "TCP: reachable"; else echo "TCP: NOT reachable"; return; fi
+            MYSQL_PWD="$4" mysql -h "$host" -P "$port" -u "$3" ${5:+"$5"} -e 'SELECT CURRENT_USER() AS matched_account, VERSION() AS version' 2>&1
+            echo "mysql exit code: $?"
+          }
+
+          which mysql nc >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq mysql-client netcat-openbsd; }
+
+          try "as stored" "$DB_URL" "$DB_USER" "$DB_PASS" "$DB_NAME"
+          try "whitespace trimmed" "$(trim "$DB_URL")" "$(trim "$DB_USER")" "$(trim "$DB_PASS")" "$(trim "$DB_NAME")"
