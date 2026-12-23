@@ -47,7 +47,7 @@
                       "group": "mysql",
                       "kind": "DataQuery",
                       "spec": {
-                        "dataset": "db1058313-solar",
+                        "dataset": "",
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
@@ -173,7 +173,7 @@
                       "group": "mysql",
                       "kind": "DataQuery",
                       "spec": {
-                        "dataset": "db1058313-solar",
+                        "dataset": "",
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
@@ -313,7 +313,7 @@
                       "group": "mysql",
                       "kind": "DataQuery",
                       "spec": {
-                        "dataset": "db1058313-solar",
+                        "dataset": "",
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
@@ -448,7 +448,7 @@
                       "group": "mysql",
                       "kind": "DataQuery",
                       "spec": {
-                        "dataset": "db1058313-solar",
+                        "dataset": "",
                         "editorMode": "builder",
                         "format": "table",
                         "rawSql": "SELECT energy_kw FROM energy_history ORDER BY reporting_date DESC LIMIT 1 ",
@@ -578,7 +578,7 @@
                       "group": "mysql",
                       "kind": "DataQuery",
                       "spec": {
-                        "dataset": "db1058313-solar",
+                        "dataset": "",
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
@@ -696,7 +696,7 @@
                       "group": "mysql",
                       "kind": "DataQuery",
                       "spec": {
-                        "dataset": "db1058313-solar",
+                        "dataset": "",
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
@@ -938,7 +938,7 @@
                       "group": "mysql",
                       "kind": "DataQuery",
                       "spec": {
-                        "dataset": "db1058313-solar",
+                        "dataset": "",
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
@@ -1065,7 +1065,7 @@
                       "group": "mysql",
                       "kind": "DataQuery",
                       "spec": {
-                        "dataset": "db1058313-solar",
+                        "dataset": "",
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
@@ -1214,7 +1214,7 @@
                       "group": "mysql",
                       "kind": "DataQuery",
                       "spec": {
-                        "dataset": "db1058313-solar",
+                        "dataset": "",
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
@@ -1352,7 +1352,7 @@
                       "group": "mysql",
                       "kind": "DataQuery",
                       "spec": {
-                        "dataset": "db1058313-solar",
+                        "dataset": "",
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
@@ -1491,7 +1491,7 @@
                       "group": "mysql",
                       "kind": "DataQuery",
                       "spec": {
-                        "dataset": "db1058313-solar",
+                        "dataset": "",
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
@@ -1630,7 +1630,7 @@
                       "group": "mysql",
                       "kind": "DataQuery",
                       "spec": {
-                        "dataset": "db1058313-solar",
+                        "dataset": "",
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
@@ -1757,7 +1757,7 @@
                       "group": "mysql",
                       "kind": "DataQuery",
                       "spec": {
-                        "dataset": "db1058313-solar",
+                        "dataset": "",
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
@@ -1858,7 +1858,7 @@
                       "group": "mysql",
                       "kind": "DataQuery",
                       "spec": {
-                        "dataset": "db1058313-solar",
+                        "dataset": "",
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
@@ -1985,7 +1985,7 @@
                       "group": "mysql",
                       "kind": "DataQuery",
                       "spec": {
-                        "dataset": "db1058313-solar",
+                        "dataset": "",
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
@@ -2113,7 +2113,7 @@
                       "group": "mysql",
                       "kind": "DataQuery",
                       "spec": {
-                        "dataset": "db1058313-solar",
+                        "dataset": "",
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,

@@ -7,7 +7,7 @@ Does not touch the database or the daily job.
 
 ```
 mkdir -p ml/data
-mysql -h wp1058313.server-he.de -u 'db1058313-solar' -p -B 'db1058313-solar' \
+mysql -h <host> -u '<user>' -p -B '<database>' \
   -e "SELECT w.*, e.energy_kw FROM weather_history w JOIN energy_history e USING (reporting_date) ORDER BY w.reporting_date" \
   > ml/data/history.tsv
 ```
