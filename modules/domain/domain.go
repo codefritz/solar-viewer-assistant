@@ -37,4 +37,8 @@ type Weather struct {
 	FogHoursPct  int
 	TempAvg      float64
 	HasTemp      bool
+
+	// HourlyPoints is the number of daytime hourly data points the values are based on.
+	// A forecast fetched late in the day has few (or none) and is less reliable.
+	HourlyPoints int
 }

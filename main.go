@@ -78,6 +78,7 @@ func main() {
 	dayReports := nepviewer.FetchLatestData()
 	weatherReport := weather.FetchWeather()
 	analytics.UpdateHistory(dayReports, weatherReport)
+	analytics.SaveWeatherForecast(weatherReport)
 	forecast := analytics.ForecastDailyEnergy(weatherReport)
 	analytics.SavePrediction(weatherReport.ReportDate, forecast)
 	telegram.SendWeatherOutlook(weatherReport, forecast.ExpectedKWh)

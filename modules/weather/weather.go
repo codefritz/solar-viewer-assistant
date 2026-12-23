@@ -112,6 +112,7 @@ func summarize(resp OneCallResponse) domain.Weather {
 		CloudinessAfternoon: cloudsAfternoon,
 		RainMM:              math.Round(rainSum*100) / 100,
 		SnowMM:              math.Round(snowSum*100) / 100,
+		HourlyPoints:        len(all),
 	}
 	if n := len(all); n > 0 {
 		nf := float64(n)

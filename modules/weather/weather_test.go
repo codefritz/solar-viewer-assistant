@@ -33,6 +33,9 @@ func TestSummarize_SplitsMorningAndAfternoon(t *testing.T) {
 	if w.DayTimeMinutes != 720 || w.VisibilityAvg != 10000 {
 		t.Fatalf("daytime/visibility = %d/%d", w.DayTimeMinutes, w.VisibilityAvg)
 	}
+	if w.HourlyPoints != 4 {
+		t.Fatalf("hourly points = %d, want 4", w.HourlyPoints)
+	}
 }
 
 func TestSummarize_NoHourlyFallsBackToDaily(t *testing.T) {

@@ -12,6 +12,9 @@ mysql -h wp1058313.server-he.de -u 'db1058313-solar' -p -B 'db1058313-solar' \
   > ml/data/history.tsv
 ```
 
+To train on the weather the job *forecast* (what it sees in production) instead of the weather stored in `weather_history`, replace `weather_history w` with `weather_forecast w` in the query
+(needs a few weeks of collected forecasts; rows with fewer than `--min-hourly-points` are skipped).
+
 (`-B` writes TSV with `NULL` for empty values; the script handles both.)
 
 ## 2. Run

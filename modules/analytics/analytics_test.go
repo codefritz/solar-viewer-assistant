@@ -3,6 +3,7 @@ package analytics
 import (
 	"math"
 	"solar-viewer.de/modules/domain"
+	"strings"
 	"testing"
 )
 
@@ -156,5 +157,24 @@ func TestPredictFromSamples_MixedNullDetailFieldsNormalized(t *testing.T) {
 	got := predictFromSamples(samples, target)
 	if math.Abs(got-3.0) > 1e-9 {
 		t.Fatalf("expected equal weight for exact detailed match and legacy NULL match (3.0), got %v", got)
+	}
+}
+
+func TestForecastUpsertSQL_KeepsEarlierForecastAndAssignsPointsLast(t *testing.T) {
+	q := forecastUpsertSQL()
+	for _, c := range forecastColumns {
+		if !strings.Contains(q, "`"+c+"` = IF(VALUES(`hourly_points`) >= `hourly_points`") {
+			t.Fatalf("column %s is not guarded by the hourly_points check:\n%s", c, q)
+		}
+	}
+	// MySQL assigns left to right: hourly_points must come after every column that reads it.
+	if !strings.HasSuffix(q, "`hourly_points` = IF(VALUES(`hourly_points`) >= `hourly_points`, VALUES(`hourly_points`), `hourly_points`);") {
+		t.Fatalf("hourly_points must be assigned last:\n%s", q)
+	}
+	if got, want := strings.Count(q[:strings.Index(q, "VALUES (")], "`,"), 2+len(forecastColumns); got != want {
+		t.Fatalf("column list has %d separators, want %d", got, want)
+	}
+	if got, want := strings.Count(q[strings.Index(q, "VALUES ("):strings.Index(q, "ON DUPLICATE")], "?"), 3+len(forecastColumns); got != want {
+		t.Fatalf("%d placeholders, want %d", got, want)
 	}
 }

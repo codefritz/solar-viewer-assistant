@@ -9,6 +9,7 @@ import (
 	"os"
 	"solar-viewer.de/modules/domain"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -156,6 +157,75 @@ func upsertWeatherDetails(weather domain.Weather) error {
 		weather.CloudinessMorning, weather.CloudinessAfternoon, uvi, weather.VisibilityAvg, weather.PoorWeatherPct,
 		weather.RainMM, weather.SnowMM, weather.RainHoursPct, weather.SnowHoursPct, weather.FogHoursPct, temp)
 	return err
+}
+
+// forecastColumns are the weather columns archived in weather_forecast (same names as weather_history).
+var forecastColumns = []string{
+	"cloudiness", "day_minutes", "cloudiness_morning", "cloudiness_afternoon", "uvi_avg",
+	"visibility_avg", "poor_weather_pct", "rain_mm", "snow_mm", "rain_hours_pct",
+	"snow_hours_pct", "fog_hours_pct", "temp_avg",
+}
+
+const createForecastTableSQL = "CREATE TABLE IF NOT EXISTS `weather_forecast` (" +
+	"`reporting_date` date NOT NULL, " +
+	"`issued_at` datetime NOT NULL, " +
+	"`hourly_points` int NOT NULL, " +
+	"`cloudiness` int NULL, `day_minutes` int NULL, " +
+	"`cloudiness_morning` int NULL, `cloudiness_afternoon` int NULL, " +
+	"`uvi_avg` float NULL, `visibility_avg` int NULL, `poor_weather_pct` int NULL, " +
+	"`rain_mm` float NULL, `snow_mm` float NULL, " +
+	"`rain_hours_pct` int NULL, `snow_hours_pct` int NULL, `fog_hours_pct` int NULL, " +
+	"`temp_avg` float NULL, " +
+	"PRIMARY KEY (`reporting_date`));"
+
+// forecastUpsertSQL inserts a forecast row, but on a repeated run for the same day only
+// replaces it when the new forecast has at least as many daytime hourly points (i.e. it was
+// fetched earlier). A late rerun therefore cannot overwrite the morning forecast.
+// MySQL evaluates the assignments left to right, so hourly_points must be assigned last.
+func forecastUpsertSQL() string {
+	keep := "VALUES(`hourly_points`) >= `hourly_points`"
+	cols := append([]string{"reporting_date", "issued_at", "hourly_points"}, forecastColumns...)
+	placeholders := strings.TrimSuffix(strings.Repeat("?, ", len(cols)), ", ")
+	var quoted []string
+	for _, c := range cols {
+		quoted = append(quoted, "`"+c+"`")
+	}
+	var updates []string
+	for _, c := range append(append([]string{}, forecastColumns...), "issued_at") {
+		updates = append(updates, "`"+c+"` = IF("+keep+", VALUES(`"+c+"`), `"+c+"`)")
+	}
+	updates = append(updates, "`hourly_points` = IF("+keep+", VALUES(`hourly_points`), `hourly_points`)")
+	return "INSERT INTO `weather_forecast` (" + strings.Join(quoted, ", ") + ") VALUES (" + placeholders + ") " +
+		"ON DUPLICATE KEY UPDATE " + strings.Join(updates, ", ") + ";"
+}
+
+// SaveWeatherForecast archives the weather as forecast at run time, so models can later be
+// trained on what the job actually saw instead of on the observed weather. A failure only
+// logs: the archive must never stop the daily pipeline.
+func SaveWeatherForecast(weather domain.Weather) {
+	if db == nil {
+		connect()
+	}
+	if weather.HourlyPoints == 0 {
+		log.Printf("Skip weather forecast archive for %s: no daytime hourly points", weather.ReportDate.Format("2006-01-02"))
+		return
+	}
+	if _, err := db.Exec(createForecastTableSQL); err != nil {
+		log.Printf("Cannot ensure weather_forecast table (apply db_init.sql changes manually): %s", err)
+		return
+	}
+	uvi := sql.NullFloat64{Float64: weather.UVIAvg, Valid: weather.HasUVI}
+	temp := sql.NullFloat64{Float64: weather.TempAvg, Valid: weather.HasTemp}
+	_, err := db.Exec(forecastUpsertSQL(),
+		weather.ReportDate.UTC().Format("2006-01-02"), time.Now().UTC(), weather.HourlyPoints,
+		weather.Cloudiness, weather.DayTimeMinutes, weather.CloudinessMorning, weather.CloudinessAfternoon, uvi,
+		weather.VisibilityAvg, weather.PoorWeatherPct, weather.RainMM, weather.SnowMM,
+		weather.RainHoursPct, weather.SnowHoursPct, weather.FogHoursPct, temp)
+	if err != nil {
+		log.Printf("Cannot store weather forecast: %s", err)
+		return
+	}
+	log.Printf("Stored weather forecast for %s (%d hourly points)", weather.ReportDate.Format("2006-01-02"), weather.HourlyPoints)
 }
 
 type DailyForecast struct {

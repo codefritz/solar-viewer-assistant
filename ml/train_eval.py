@@ -52,12 +52,18 @@ def load(path: Path) -> pd.DataFrame:
     for col in DETAIL_FEATURES + OPTIONAL_FEATURES:
         if col not in df.columns:
             df[col] = np.nan
+    keep = ["reporting_date", TARGET, *BASE_FEATURES, *DETAIL_FEATURES, *OPTIONAL_FEATURES]
+    if "hourly_points" in df.columns:  # forecast export: keep for filtering
+        keep.append("hourly_points")
+    df = df[keep]
     return df.sort_values("reporting_date").reset_index(drop=True)
 
 
-def clean(df: pd.DataFrame) -> pd.DataFrame:
+def clean(df: pd.DataFrame, min_hourly_points: int = 6) -> pd.DataFrame:
     """Drop broken NEP fallback zeros but keep genuine snow days with 0 kWh."""
     n0 = len(df)
+    if "hourly_points" in df.columns:  # forecasts made late in the day are incomplete
+        df = df[df["hourly_points"] >= min_hourly_points].drop(columns="hourly_points")
     df = df.dropna(subset=[TARGET, *BASE_FEATURES])
     snow = df["snow_hours_pct"].fillna(0) >= 50
     df = df[(df[TARGET] > 0) | snow].copy()
@@ -234,11 +240,13 @@ def main():
     ap.add_argument("--folds", type=int, default=5, help="blocked K-fold splits (weeks held out together)")
     ap.add_argument("--max-missing", type=float, default=0.3, help="drop features with more NULL share than this")
     ap.add_argument("--use-uvi", action="store_true", help="also use uvi_avg (only filled for recent days)")
+    ap.add_argument("--min-hourly-points", type=int, default=6,
+                    help="forecast exports only: skip days whose forecast had fewer daytime hourly points")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", type=Path, default=Path(__file__).parent / "out")
     args = ap.parse_args()
 
-    df = clean(load(args.data))
+    df = clean(load(args.data), args.min_hourly_points)
     if len(df) < 60:
         sys.exit("Need at least ~60 usable days.")
     feats = select_features(df, args.use_uvi, args.max_missing)
