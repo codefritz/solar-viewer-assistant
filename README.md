@@ -43,3 +43,8 @@ go vet ./...
 - `./commit-and-push.sh` — interactive Conventional Commit helper (prompts for change type, optional scope, and message, then commits and pushes to the current branch).
 
 Runs automatically via GitHub Actions (`.github/workflows/go.yml`) and can also be run locally.
+
+## Documentation
+
+- [How the daily energy prediction works](doc/prediction-logic.md)
+- [ML experiment](ml/README.md)
