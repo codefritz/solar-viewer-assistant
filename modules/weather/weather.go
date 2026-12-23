@@ -20,7 +20,7 @@ func FetchWeather() domain.Weather {
 	// set the openWeatherKey from the environment variable
 	openWeatherKey := os.Getenv("OW_API_KEY")
 
-	url := fmt.Sprintf("%s?lat=%s&lon=%s&exclude=minutely,alerts&units=metric&appid=%s", onecallUrl, "52.5901", "13.3729", openWeatherKey)
+	url := fmt.Sprintf("%s?lat=%s&lon=%s&exclude=minutely,alerts&units=metric&appid=%s", onecallUrl, "52.57", "13.40", openWeatherKey)
 	jsonData := fetchData(url)
 
 	log.Printf("jsonData length: %d\n", len(jsonData))
@@ -269,7 +269,7 @@ func combineSamples(day time.Time, noon, morning, afternoon TimemachineEntry, ha
 }
 
 func fetchTimemachine(dt int64) (TimemachineEntry, error) {
-	url := fmt.Sprintf("%s?lat=%s&lon=%s&dt=%d&units=metric&appid=%s", timemachineUrl, "52.5901", "13.3729", dt, os.Getenv("OW_API_KEY"))
+	url := fmt.Sprintf("%s?lat=%s&lon=%s&dt=%d&units=metric&appid=%s", timemachineUrl, "52.57", "13.40", dt, os.Getenv("OW_API_KEY"))
 	resp, err := http.Get(url)
 	if err != nil {
 		return TimemachineEntry{}, err

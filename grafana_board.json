@@ -47,11 +47,11 @@
                       "group": "mysql",
                       "kind": "DataQuery",
                       "spec": {
-                        "dataset": "defaultdb",
+                        "dataset": "db1058313-solar",
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
-                        "rawSql": "SELECT energy_kw, DATE_FORMAT(reporting_date, '%Y-%m-%d') AS reporting_date FROM defaultdb.energy_history ORDER BY reporting_date DESC LIMIT 50",
+                        "rawSql": "SELECT energy_kw, DATE_FORMAT(reporting_date, '%Y-%m-%d') AS reporting_date FROM energy_history ORDER BY reporting_date DESC LIMIT 50",
                         "sql": {
                           "columns": [
                             {
@@ -173,11 +173,11 @@
                       "group": "mysql",
                       "kind": "DataQuery",
                       "spec": {
-                        "dataset": "defaultdb",
+                        "dataset": "db1058313-solar",
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
-                        "rawSql": "SELECT DATE_FORMAT(reporting_date, '%Y-%m-%d') AS day, day_minutes FROM defaultdb.weather_history WHERE $__timeFilter(reporting_date) ORDER BY reporting_date ASC",
+                        "rawSql": "SELECT DATE_FORMAT(reporting_date, '%Y-%m-%d') AS day, day_minutes FROM weather_history WHERE $__timeFilter(reporting_date) ORDER BY reporting_date ASC",
                         "sql": {
                           "columns": [
                             {
@@ -313,11 +313,11 @@
                       "group": "mysql",
                       "kind": "DataQuery",
                       "spec": {
-                        "dataset": "defaultdb",
+                        "dataset": "db1058313-solar",
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
-                        "rawSql": "SELECT DATE_FORMAT(reporting_date, '%Y-%m-%d') AS day, energy_kw FROM defaultdb.energy_history WHERE $__timeFilter(reporting_date) ORDER BY reporting_date ASC;",
+                        "rawSql": "SELECT DATE_FORMAT(reporting_date, '%Y-%m-%d') AS day, energy_kw FROM energy_history WHERE $__timeFilter(reporting_date) ORDER BY reporting_date ASC;",
                         "sql": {
                           "columns": [
                             {
@@ -448,10 +448,10 @@
                       "group": "mysql",
                       "kind": "DataQuery",
                       "spec": {
-                        "dataset": "defaultdb",
+                        "dataset": "db1058313-solar",
                         "editorMode": "builder",
                         "format": "table",
-                        "rawSql": "SELECT energy_kw FROM defaultdb.energy_history ORDER BY reporting_date DESC LIMIT 1 ",
+                        "rawSql": "SELECT energy_kw FROM energy_history ORDER BY reporting_date DESC LIMIT 1 ",
                         "sql": {
                           "columns": [
                             {
@@ -578,11 +578,11 @@
                       "group": "mysql",
                       "kind": "DataQuery",
                       "spec": {
-                        "dataset": "defaultdb",
+                        "dataset": "db1058313-solar",
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
-                        "rawSql": "SELECT SUM(energy_kw) AS energy_kw FROM defaultdb.energy_history WHERE $__timeFilter(reporting_date)",
+                        "rawSql": "SELECT SUM(energy_kw) AS energy_kw FROM energy_history WHERE $__timeFilter(reporting_date)",
                         "sql": {
                           "columns": [
                             {
@@ -696,11 +696,11 @@
                       "group": "mysql",
                       "kind": "DataQuery",
                       "spec": {
-                        "dataset": "defaultdb",
+                        "dataset": "db1058313-solar",
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
-                        "rawSql": "SELECT DATE_FORMAT(reporting_date, '%Y-%m-%d') AS day, cloudiness FROM defaultdb.weather_history WHERE $__timeFilter(reporting_date) ORDER BY reporting_date ASC",
+                        "rawSql": "SELECT DATE_FORMAT(reporting_date, '%Y-%m-%d') AS day, cloudiness FROM weather_history WHERE $__timeFilter(reporting_date) ORDER BY reporting_date ASC",
                         "sql": {
                           "columns": [
                             {
@@ -909,8 +909,8 @@
                   "allLayers": true,
                   "dashboardVariable": false,
                   "id": "coords",
-                  "lat": 52.59014889686937,
-                  "lon": 13.372914830874073,
+                  "lat": 52.57,
+                  "lon": 13.40,
                   "noRepeat": false,
                   "zoom": 17
                 }
@@ -938,11 +938,11 @@
                       "group": "mysql",
                       "kind": "DataQuery",
                       "spec": {
-                        "dataset": "defaultdb",
+                        "dataset": "db1058313-solar",
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
-                        "rawSql": "SELECT\nDATE_FORMAT(reporting_date, '%Y-%m') AS month,\nSUM(energy_kw) AS energy_kw\nFROM defaultdb.energy_history\nWHERE reporting_date > date_sub(now(), interval 12 month)\nGROUP BY month\nORDER BY month ASC",
+                        "rawSql": "SELECT\nDATE_FORMAT(reporting_date, '%Y-%m') AS month,\nSUM(energy_kw) AS energy_kw\nFROM energy_history\nWHERE reporting_date > date_sub(now(), interval 12 month)\nGROUP BY month\nORDER BY month ASC",
                         "sql": {
                           "columns": [
                             {
@@ -1065,11 +1065,11 @@
                       "group": "mysql",
                       "kind": "DataQuery",
                       "spec": {
-                        "dataset": "defaultdb",
+                        "dataset": "db1058313-solar",
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
-                        "rawSql": "SELECT DATE_FORMAT(reporting_date, '%Y-%m-%d') AS day, cloudiness_morning, cloudiness_afternoon FROM defaultdb.weather_history WHERE $__timeFilter(reporting_date) AND cloudiness_morning IS NOT NULL AND cloudiness_afternoon IS NOT NULL ORDER BY reporting_date ASC",
+                        "rawSql": "SELECT DATE_FORMAT(reporting_date, '%Y-%m-%d') AS day, cloudiness_morning, cloudiness_afternoon FROM weather_history WHERE $__timeFilter(reporting_date) AND cloudiness_morning IS NOT NULL AND cloudiness_afternoon IS NOT NULL ORDER BY reporting_date ASC",
                         "sql": {
                           "columns": [
                             {
@@ -1214,11 +1214,11 @@
                       "group": "mysql",
                       "kind": "DataQuery",
                       "spec": {
-                        "dataset": "defaultdb",
+                        "dataset": "db1058313-solar",
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
-                        "rawSql": "SELECT DATE_FORMAT(reporting_date, '%Y-%m-%d') AS day, uvi_avg FROM defaultdb.weather_history WHERE $__timeFilter(reporting_date) AND uvi_avg IS NOT NULL ORDER BY reporting_date ASC",
+                        "rawSql": "SELECT DATE_FORMAT(reporting_date, '%Y-%m-%d') AS day, uvi_avg FROM weather_history WHERE $__timeFilter(reporting_date) AND uvi_avg IS NOT NULL ORDER BY reporting_date ASC",
                         "sql": {
                           "columns": [
                             {
@@ -1352,11 +1352,11 @@
                       "group": "mysql",
                       "kind": "DataQuery",
                       "spec": {
-                        "dataset": "defaultdb",
+                        "dataset": "db1058313-solar",
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
-                        "rawSql": "SELECT DATE_FORMAT(reporting_date, '%Y-%m-%d') AS day, poor_weather_pct FROM defaultdb.weather_history WHERE $__timeFilter(reporting_date) AND poor_weather_pct IS NOT NULL ORDER BY reporting_date ASC",
+                        "rawSql": "SELECT DATE_FORMAT(reporting_date, '%Y-%m-%d') AS day, poor_weather_pct FROM weather_history WHERE $__timeFilter(reporting_date) AND poor_weather_pct IS NOT NULL ORDER BY reporting_date ASC",
                         "sql": {
                           "columns": [
                             {
@@ -1491,11 +1491,11 @@
                       "group": "mysql",
                       "kind": "DataQuery",
                       "spec": {
-                        "dataset": "defaultdb",
+                        "dataset": "db1058313-solar",
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
-                        "rawSql": "SELECT DATE_FORMAT(reporting_date, '%Y-%m-%d') AS day, visibility_avg FROM defaultdb.weather_history WHERE $__timeFilter(reporting_date) AND visibility_avg IS NOT NULL ORDER BY reporting_date ASC",
+                        "rawSql": "SELECT DATE_FORMAT(reporting_date, '%Y-%m-%d') AS day, visibility_avg FROM weather_history WHERE $__timeFilter(reporting_date) AND visibility_avg IS NOT NULL ORDER BY reporting_date ASC",
                         "sql": {
                           "columns": [
                             {
@@ -1630,11 +1630,11 @@
                       "group": "mysql",
                       "kind": "DataQuery",
                       "spec": {
-                        "dataset": "defaultdb",
+                        "dataset": "db1058313-solar",
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
-                        "rawSql": "SELECT DATE_FORMAT(p.reporting_date, '%Y-%m-%d') AS day, ROUND(p.predicted_energy_kw, 2) AS predicted, ROUND(e.energy_kw, 2) AS actual FROM defaultdb.prediction_history p LEFT JOIN defaultdb.energy_history e ON e.reporting_date = p.reporting_date WHERE $__timeFilter(p.reporting_date) ORDER BY p.reporting_date ASC",
+                        "rawSql": "SELECT DATE_FORMAT(p.reporting_date, '%Y-%m-%d') AS day, ROUND(p.predicted_energy_kw, 2) AS predicted, ROUND(e.energy_kw, 2) AS actual FROM prediction_history p LEFT JOIN energy_history e ON e.reporting_date = p.reporting_date WHERE $__timeFilter(p.reporting_date) ORDER BY p.reporting_date ASC",
                         "sql": {
                           "columns": [
                             {
@@ -1757,11 +1757,11 @@
                       "group": "mysql",
                       "kind": "DataQuery",
                       "spec": {
-                        "dataset": "defaultdb",
+                        "dataset": "db1058313-solar",
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
-                        "rawSql": "SELECT DATE_FORMAT(p.reporting_date, '%Y-%m-%d') AS day, ROUND(p.predicted_energy_kw, 2) AS predicted, ROUND(p.predicted_low_kw, 2) AS low_p25, ROUND(p.predicted_high_kw, 2) AS high_p75, ROUND(e.energy_kw, 2) AS actual, ROUND(e.energy_kw - p.predicted_energy_kw, 2) AS error, p.sample_count AS samples FROM defaultdb.prediction_history p LEFT JOIN defaultdb.energy_history e ON e.reporting_date = p.reporting_date WHERE $__timeFilter(p.reporting_date) ORDER BY p.reporting_date DESC",
+                        "rawSql": "SELECT DATE_FORMAT(p.reporting_date, '%Y-%m-%d') AS day, ROUND(p.predicted_energy_kw, 2) AS predicted, ROUND(p.predicted_low_kw, 2) AS low_p25, ROUND(p.predicted_high_kw, 2) AS high_p75, ROUND(e.energy_kw, 2) AS actual, ROUND(e.energy_kw - p.predicted_energy_kw, 2) AS error, p.sample_count AS samples FROM prediction_history p LEFT JOIN energy_history e ON e.reporting_date = p.reporting_date WHERE $__timeFilter(p.reporting_date) ORDER BY p.reporting_date DESC",
                         "sql": {
                           "columns": [
                             {
@@ -1858,11 +1858,11 @@
                       "group": "mysql",
                       "kind": "DataQuery",
                       "spec": {
-                        "dataset": "defaultdb",
+                        "dataset": "db1058313-solar",
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
-                        "rawSql": "SELECT DATE_FORMAT(reporting_date, '%Y-%m-%d') AS day, ROUND(rain_mm, 2) AS rain_mm, ROUND(snow_mm, 2) AS snow_mm FROM defaultdb.weather_history WHERE $__timeFilter(reporting_date) AND (rain_mm IS NOT NULL OR snow_mm IS NOT NULL) ORDER BY reporting_date ASC",
+                        "rawSql": "SELECT DATE_FORMAT(reporting_date, '%Y-%m-%d') AS day, ROUND(rain_mm, 2) AS rain_mm, ROUND(snow_mm, 2) AS snow_mm FROM weather_history WHERE $__timeFilter(reporting_date) AND (rain_mm IS NOT NULL OR snow_mm IS NOT NULL) ORDER BY reporting_date ASC",
                         "sql": {
                           "columns": [
                             {
@@ -1985,11 +1985,11 @@
                       "group": "mysql",
                       "kind": "DataQuery",
                       "spec": {
-                        "dataset": "defaultdb",
+                        "dataset": "db1058313-solar",
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
-                        "rawSql": "SELECT DATE_FORMAT(reporting_date, '%Y-%m-%d') AS day, rain_hours_pct, snow_hours_pct, fog_hours_pct FROM defaultdb.weather_history WHERE $__timeFilter(reporting_date) AND (rain_hours_pct IS NOT NULL OR snow_hours_pct IS NOT NULL OR fog_hours_pct IS NOT NULL) ORDER BY reporting_date ASC",
+                        "rawSql": "SELECT DATE_FORMAT(reporting_date, '%Y-%m-%d') AS day, rain_hours_pct, snow_hours_pct, fog_hours_pct FROM weather_history WHERE $__timeFilter(reporting_date) AND (rain_hours_pct IS NOT NULL OR snow_hours_pct IS NOT NULL OR fog_hours_pct IS NOT NULL) ORDER BY reporting_date ASC",
                         "sql": {
                           "columns": [
                             {
@@ -2113,11 +2113,11 @@
                       "group": "mysql",
                       "kind": "DataQuery",
                       "spec": {
-                        "dataset": "defaultdb",
+                        "dataset": "db1058313-solar",
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
-                        "rawSql": "SELECT DATE_FORMAT(reporting_date, '%Y-%m-%d') AS day, ROUND(temp_avg, 1) AS temp_avg FROM defaultdb.weather_history WHERE $__timeFilter(reporting_date) AND temp_avg IS NOT NULL ORDER BY reporting_date ASC",
+                        "rawSql": "SELECT DATE_FORMAT(reporting_date, '%Y-%m-%d') AS day, ROUND(temp_avg, 1) AS temp_avg FROM weather_history WHERE $__timeFilter(reporting_date) AND temp_avg IS NOT NULL ORDER BY reporting_date ASC",
                         "sql": {
                           "columns": [
                             {

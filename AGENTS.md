@@ -4,7 +4,7 @@ This file provides guidance to AI coding agents when working with this repositor
 
 ## Overview
 
-Go (1.20) job that fetches daily solar energy yield (NEP Viewer API) plus Berlin weather (`52.5901, 13.3729`, OpenWeather One Call 3.0), stores both in a MySQL database (`defaultdb`, visualized in Grafana via `grafana_board.json`), predicts daily energy yield, saves predictions in `prediction_history`, and sends a daily outlook via Telegram. There is no lint config.
+Go (1.20) job that fetches daily solar energy yield (NEP Viewer API) plus Berlin weather (`52.57, 13.40`, Pankow, OpenWeather One Call 3.0), stores both in a MySQL database (`defaultdb`, visualized in Grafana via `grafana_board.json`), predicts daily energy yield, saves predictions in `prediction_history`, and sends a daily outlook via Telegram. There is no lint config.
 
 ## Commands
 

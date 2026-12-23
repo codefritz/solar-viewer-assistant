@@ -404,7 +404,7 @@ func predictFromSamples(samples []weatherEnergySample, target domain.Weather) fl
 	return forecastFromSamples(samples, target).ExpectedKWh
 }
 
-// fallbackPredictEnergy models a 40-module East/West array in Berlin (52.59°N)
+// fallbackPredictEnergy models a 40-module East/West array in Berlin (52.57°N)
 // when no historical matches exist: winter low-sun yields are small, summer
 // long-daylight yields scale steeply, and overcast days retain diffuse output.
 func fallbackPredictEnergy(weather domain.Weather) float64 {
